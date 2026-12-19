@@ -1020,8 +1020,17 @@ public class Joycon
     {
         try
         {
-            OutDs4.UpdateInput(MapToDualShock4Input());
-            OutXbox.UpdateInput(MapToXbox360Input());
+            // Map only the outputs that actually exist (the connected virtual
+            // device is the consumer): skip building/skipping the other map.
+            if (OutDs4.IsConnected())
+            {
+                OutDs4.UpdateInput(MapToDualShock4Input());
+            }
+
+            if (OutXbox.IsConnected())
+            {
+                OutXbox.UpdateInput(MapToXbox360Input());
+            }
         }
         // ignore
         catch (Exception e)
