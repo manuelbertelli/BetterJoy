@@ -68,12 +68,25 @@ além do ponto calibrado de fábrica).
   controle — reproduzido com o RetroArch aberto).
 - Soft-reconnect do fork funciona (1 ocorrência observada, recuperação limpa).
 
-## 4. Pendências observadas
+## 4. Validação Bluetooth (release beta5)
 
-- "Subcommand 38" repetido a cada 1–2s **é o keepalive do LED do botão Home**
-  (`HomeLEDOn=true` re-envia a cada 1250ms porque o pulso do LED dura ~2,6s) —
-  comportamento normal, não é bug.
-- O soft-reconnect disparou 1× logo após o Ready (falha transitória do LED por
-  pad no pós-attach) e se auto-recuperou — comportamento esperado do watchdog.
-- Validar reconexão em **Bluetooth** (testes até agora em USB).
-- Comparativo A/B com o Steam em jogo real (pendente de sessão com o usuário).
+Sessão BT completa (pareamento + connect + close), resumo via
+`scripts/analyze-log.ps1`:
+
+| Métrica | Valor |
+|---|---|
+| Attach na 1ª tentativa | ✔ (~2s até Ready) |
+| Falhas de attach / drops / soft-reconnects / loop pauses | **0 / 0 / 0 / 0** |
+| Erros | 0 |
+| Latência pipeline (BT, ~66 Hz) | avg 0,05 ms · p95 0,09 ms · máx 0,6 ms |
+| Report gaps (>2,5× média) | 1 (44 ms — jitter normal de BT) |
+| Calibração | mesmos valores do chip via BT ✔ |
+| LED off no close | ACK do controle confirmado (`Echo 38`) ✔ |
+
+**Pendente:** ciclos de desligar/religar o controle (power off pelo Home →
+reconectar por botão) para fechar a validação do problema (B) em BT.
+
+## 5. Pendências observadas
+
+- Ciclos de power off/on por Bluetooth (pendente de teste com o usuário).
+- Comparativo A/B com o Steam em jogo real (pendente).
