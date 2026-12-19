@@ -1019,6 +1019,10 @@ public class Joycon
 
     public void ConnectViGEm()
     {
+        // Arm the rumble suppression before the pad is created: Windows/ViGEm
+        // probes the motors right after the virtual device is plugged in.
+        _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
+
         if (Config.ShowAsXInput && !OutXbox.IsConnected())
         {
             DebugPrint("Connect virtual xbox controller.", DebugType.Comms);
@@ -1041,7 +1045,9 @@ public class Joycon
         OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
 
         OutXbox.UpdateInput(default);
-        OutDs4.UpdateInput(default);
+        // DS4 sticks are unsigned (centre 128): `default` would pin them to
+        // 0 = full up-left. Use the real neutral state.
+        OutDs4.UpdateInput(OutputControllerDualShock4InputState.Neutral);
     }
 
     // Take over the already-plugged outputs of a previous connection of the
@@ -2475,7 +2481,7 @@ public class Joycon
 
         // Suppress the rumble "connect burst" (Windows/ViGEm probing the motors
         // right after the virtual device is created) for the first 2 seconds.
-        _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * (Stopwatch.Frequency / 1000);
+        _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
 
         // Note: the receive phase is blocking and interruptible since the
         // upstream "read interrupt" change (BlockingRead + InterruptRead).

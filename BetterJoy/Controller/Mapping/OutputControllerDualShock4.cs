@@ -48,6 +48,16 @@ public struct OutputControllerDualShock4InputState
     public byte TriggerLeftValue;
     public byte TriggerRightValue;
 
+    // Released sticks: centre is the byte 128 (CastStickValueByte(0)); DPad
+    // defaults to DpadDirection.None (0). Never use `default` as "neutral".
+    public static OutputControllerDualShock4InputState Neutral => new()
+    {
+        ThumbLeftX = 128,
+        ThumbLeftY = 128,
+        ThumbRightX = 128,
+        ThumbRightY = 128,
+    };
+
     public readonly bool IsEqual(OutputControllerDualShock4InputState other)
     {
         var buttons = Triangle == other.Triangle
@@ -144,6 +154,10 @@ public class OutputControllerDualShock4 : IVirtualController<OutputControllerDua
 
         _controller.Connect();
         _connected = true;
+
+        // The state diff must not swallow the first input after a reconnect
+        // (a button/stick that was held when the output was disconnected).
+        _currentState = default;
     }
 
     public void Disconnect()

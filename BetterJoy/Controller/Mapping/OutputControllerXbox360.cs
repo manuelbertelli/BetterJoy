@@ -146,6 +146,10 @@ public class OutputControllerXbox360 : IVirtualController<OutputControllerXbox36
 
         _xboxController.Connect();
         _connected = true;
+
+        // The state diff must not swallow the first input after a reconnect
+        // (a button/stick that was held when the output was disconnected).
+        _currentState = default;
     }
 
     public void Disconnect()

@@ -150,3 +150,10 @@ change (must fix before 8.6.1).
 
 All findings are static-review hypotheses; each batch must be built, the 4
 unit tests run and the controller re-tested (USB/BT swap, low-battery, rumble).
+
+## Status
+
+Batch 1 (P0-1..P0-6) applied 2026-12-19: DS4 `Neutral` state; park after the
+thread join; config re-applied to parked and adopted outputs; zero-MAC no
+longer parks/dedupes (identity is null); `_currentState` reset in `Connect`;
+2 s rumble suppression (also armed in `ConnectViGEm`). P0-7 documented only.

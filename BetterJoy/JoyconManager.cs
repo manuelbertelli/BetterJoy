@@ -1,4 +1,5 @@
 using BetterJoy.Collections;
+using BetterJoy.Config;
 using BetterJoy.Controller;
 using BetterJoy.Controller.Mapping;
 using BetterJoy.Forms;
@@ -73,10 +74,10 @@ public class JoyconManager
     // is canonical for both transports (GetMAC reverses the Bluetooth serial
     // to the same byte order as the USB device-info answer). Falls back to
     // the device path when the controller does not report a MAC.
-    private static string IdentityOf(Joycon controller)
+    private static string? IdentityOf(Joycon controller)
     {
         var mac = controller.MacAddress.ToString();
-        return mac == "000000000000" ? controller.Path : mac;
+        return mac == "000000000000" ? null : mac;
     }
 
     private class DeviceNotification
@@ -383,10 +384,10 @@ public class JoyconManager
         // Identity is the controller MAC: the same physical pad arrives with a
         // different path — and a different USB/BT serial number — on each
         // transport. Non-Joycon only (joined Joycon halves need their own flow).
-        if (!controller.IsJoycon)
+        // No MAC → no dedupe/identity persistence (old behavior).
+        var identity = controller.IsJoycon ? null : IdentityOf(controller);
+        if (identity != null)
         {
-            var identity = IdentityOf(controller);
-
             // Same controller already connected (e.g. the USB cable is pulled
             // and Bluetooth connects, then USB comes back): replace the older
             // connection instead of listing the controller twice. Its parked
@@ -409,6 +410,18 @@ public class JoyconManager
             if (_parkedOutputs.Remove(identity, out var parked))
             {
                 controller.AdoptOutputs(parked.Xbox, parked.Ds4);
+
+                // The config may have changed while the controller was parked:
+                // an output the current config disables must not stay plugged.
+                if (!controller.Config.ShowAsXInput)
+                {
+                    controller.OutXbox.Disconnect();
+                }
+
+                if (!controller.Config.ShowAsDs4)
+                {
+                    controller.OutDs4.Disconnect();
+                }
             }
         }
 
@@ -467,19 +480,21 @@ public class JoyconManager
             controller.Drop(false, false);
         }
 
-        // Steam-style: for non-Joycon controllers the virtual pad outlives the
-        // physical connection (neutralized, kept plugged, reused on reconnect).
-        var persistVirtualPad = !controller.IsJoycon;
-        if (persistVirtualPad)
-        {
-            controller.ParkViGEm();
-        }
+        // Steam-style: for a non-Joycon controller with a known MAC the virtual
+        // pad outlives the physical connection (kept plugged, neutralized and
+        // reused on reconnect). Detach joins the threads first — an in-flight
+        // report must not be able to re-press a button after the neutral write.
+        var identity = IdentityOf(controller);
+        var persistVirtualPad = identity != null &&
+                                !controller.IsJoycon &&
+                                (controller.OutXbox.IsConnected() || controller.OutDs4.IsConnected());
 
         controller.Detach(keepVirtualPad: persistVirtualPad);
 
         if (persistVirtualPad)
         {
-            _parkedOutputs[IdentityOf(controller)] = (controller.OutXbox, controller.OutDs4);
+            controller.ParkViGEm();
+            _parkedOutputs[identity!] = (controller.OutXbox, controller.OutDs4);
         }
 
         var otherController = controller.Other;
@@ -1005,6 +1020,28 @@ public class JoyconManager
         {
             controller.ApplyConfig(showErrors);
             showErrors = false; // only show parsing errors once
+        }
+
+        // Config toggles reach parked pads too: a disabled output must not stay
+        // plugged while its controller is away (it would be adopted again on
+        // reconnect).
+        if (_parkedOutputs.Count > 0)
+        {
+            var config = new ControllerConfig(_logger);
+            config.Update();
+
+            foreach (var (xbox, ds4) in _parkedOutputs.Values)
+            {
+                if (!config.ShowAsXInput)
+                {
+                    xbox.Disconnect();
+                }
+
+                if (!config.ShowAsDs4)
+                {
+                    ds4.Disconnect();
+                }
+            }
         }
     }
 }
