@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -227,7 +228,9 @@ public class Joycon
 
     private Stick _stick;
     private Stick _stick2;
-    private int _rawStickLogCount; // temporary diagnostic: caps raw-stick logging
+    private long _rawStickLogUntil; // temporary diagnostic: raw-stick logging window (20s)
+    private readonly List<double> _pipelineLatencyMs = [];
+    private long _lastLatencyLogTs;
 
     private CancellationTokenSource? _ctsCommunications;
     public ulong Timestamp { get; private set; }
@@ -480,8 +483,12 @@ public class Joycon
             if (IsUSB)
             {
                 Log("Using USB.");
-                GetMAC();
+
+                // Handshake first: the controller ignores other USB commands on a
+                // fresh session until the handshake (0x80 0x02) is done.
+                // Reference: dekuNukem USB-HID notes ("can only be called once per session").
                 USBPairing();
+                GetMAC();
                 //BTManualPairing();
             }
             else
@@ -531,8 +538,7 @@ public class Joycon
     }
 
     private void SetFeatures()
-    {
-        SetMotion(true);
+    {        SetMotion(true);
         SetMotionSensitivity();
 
         SetRumble(true);
@@ -577,28 +583,38 @@ public class Joycon
 
     private void USBPairing()
     {
-        // Handshake
+        // Handshake: the controller ignores other USB commands on a fresh
+        // session until this succeeds (dekuNukem USB-HID notes).
         if (USBCommandCheck(0x02) == 0)
         {
             throw new DeviceComFailedException("reset handshake");
         }
 
-        // 3Mbit baud rate
+        // 3Mbit baud rate. Required: without the baud switch the controller
+        // stops answering subcommands (SPI reads, report mode, LEDs...).
         if (USBCommandCheck(0x03) == 0)
         {
             throw new DeviceComFailedException("reset baud rate");
         }
 
-        // Handshake at new baud rate
-        if (USBCommandCheck(0x02) == 0)
+        // Handshake at the new baud rate. On a first Windows session the
+        // controller sometimes needs a moment to settle after the switch, so
+        // retry with a short delay before giving up (the HCI reset then
+        // re-enumerates the device and the next session answers).
+        for (int tries = 0; USBCommandCheck(0x02) == 0; ++tries)
         {
-            throw new DeviceComFailedException("reset new handshake");
+            if (tries >= 3)
+            {
+                throw new DeviceComFailedException("reset new handshake");
+            }
+
+            Thread.Sleep(250);
         }
 
-        // Prevent HID timeout
+        // Prevent HID timeout: keep the Pro Controller on USB.
         if (!USBCommand(0x04)) // does not send a response
         {
-            throw new DeviceComFailedException("reset new hid timeout");
+            throw new DeviceComFailedException("reset usb only");
         }
     }
 
@@ -1049,6 +1065,8 @@ public class Joycon
     {
         const int NbMotionPackets = 3;
 
+        long processStartTs = Stopwatch.GetTimestamp(); // pipeline latency: after HID read, before submit
+
         ulong deltaPacketsMicroseconds = 0;
         byte packetType = buf[0];
 
@@ -1060,6 +1078,11 @@ public class Joycon
             {
                 var deltaReceiveMs = _timeSinceReceive.ElapsedMilliseconds;
                 _avgReceiveDeltaMs.AddValue((int)deltaReceiveMs);
+
+                if (_avgReceiveDeltaMs.GetAverage() > 0 && deltaReceiveMs > 2.5 * _avgReceiveDeltaMs.GetAverage())
+                {
+                    DebugPrint($"Report gap: {deltaReceiveMs}ms (avg {_avgReceiveDeltaMs.GetAverage():F1}ms)", DebugType.Threading);
+                }
             }
             _timeSinceReceive.Restart();
 
@@ -1111,6 +1134,15 @@ public class Joycon
             DoThingsWithButtons();
 
             mainController.UpdateInput();
+
+            double delayMs = Stopwatch.GetElapsedTime(processStartTs).TotalMilliseconds;
+            _pipelineLatencyMs.Add(delayMs);
+
+            if (Stopwatch.GetElapsedTime(_lastLatencyLogTs).TotalSeconds >= 5)
+            {
+                _lastLatencyLogTs = Stopwatch.GetTimestamp();
+                LogPipelineLatency();
+            }
 
             if (controllerReport != null)
             {
@@ -2089,9 +2121,16 @@ public class Joycon
 
             CalculateStickCenter(_stickPrecal, cal, dz, range, antiDeadzone, ref _stick);
 
-            if (_rawStickLogCount < 300)
+            if (_rawStickLogUntil == 0)
             {
-                ++_rawStickLogCount;
+                _rawStickLogUntil = Stopwatch.GetTimestamp();
+            }
+
+            double elapsed = Stopwatch.GetElapsedTime(_rawStickLogUntil).TotalSeconds;
+            bool deflected = Math.Abs((int)_stickPrecal.X - (int)_stickCal.XCenter) > 300 ||
+                             Math.Abs((int)_stickPrecal.Y - (int)_stickCal.YCenter) > 300;
+            if (elapsed < 5 || (elapsed < 60 && deflected))
+            {
                 DebugPrint($"Raw sticks: L=({_stickPrecal.X},{_stickPrecal.Y}) R=({_stick2Precal.X},{_stick2Precal.Y})", DebugType.Threading);
             }
 
@@ -2393,6 +2432,21 @@ public class Joycon
         Log("Thread receive reports started.", LogLevel.Debug);
 
         Log("Ready.");
+    }
+
+    private void LogPipelineLatency()
+    {
+        if (_pipelineLatencyMs.Count == 0)
+        {
+            return;
+        }
+
+        _pipelineLatencyMs.Sort();
+        double avg = _pipelineLatencyMs.Average();
+        double p95 = _pipelineLatencyMs[(int)(0.95 * (_pipelineLatencyMs.Count - 1))];
+        double max = _pipelineLatencyMs[^1];
+        DebugPrint($"Pipeline latency (read->submit) ms: avg={avg:F2} p95={p95:F2} max={max:F1} n={_pipelineLatencyMs.Count}", DebugType.Threading);
+        _pipelineLatencyMs.Clear();
     }
 
     private static float GetOctagonRadius(float angle, float cardinalRadius, float diagonalRadius)
