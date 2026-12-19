@@ -65,7 +65,8 @@ public class JoyconManager
 
     // Steam-style virtual pad persistence: when a non-Joycon controller drops,
     // its outputs are kept (neutralized, still connected) and reused when the
-    // same device path reconnects — the virtual pad is not unplugged/replugged.
+    // same controller (MAC identity) reconnects — the virtual pad is not
+    // unplugged/replugged.
     private readonly Dictionary<string, (OutputControllerXbox360 Xbox, OutputControllerDualShock4 Ds4)> _parkedOutputs = [];
 
     // Identity used for dedupe and pad persistence: the controller MAC, which

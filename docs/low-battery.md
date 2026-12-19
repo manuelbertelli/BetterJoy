@@ -51,9 +51,12 @@ Fix — Steam-style persistent virtual pad:
 - `JoyconManager.OnDeviceDisconnected` parks the outputs of a dropped
   non-Joycon controller (`Joycon.ParkViGEm()` — feedback handlers detached,
   input neutralized) and keeps them connected in `_parkedOutputs` keyed by
-  device path; `Detach(keepVirtualPad: true)` skips `DisconnectViGEm()`.
-- On reconnect the new `Joycon` receives those same output objects (ctor
-  parameters) and `ConnectViGEm()` skips outputs that are already connected.
+  the controller MAC identity; `Detach(keepVirtualPad: true)` skips
+  `DisconnectViGEm()`.
+- On reconnect, after Attach (MAC known), the new `Joycon` takes over those
+  outputs (`Joycon.AdoptOutputs`); `ConnectViGEm()` skips outputs already
+  connected. A second connection of the same controller (USB/BT) replaces the
+  older one and keeps its slot (`PadId`).
 - `JoyconManager.Stop()` disconnects parked outputs at app exit.
 - Joycon pairs (joined halves) keep the old behavior.
 

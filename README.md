@@ -1,6 +1,6 @@
 # BetterJoy
 
-Community-improved line (v8.6.0) of the **BetterJoy** (MIT) Nintendo Switch
+Community-improved line (v8.6.1) of the **BetterJoy** (MIT) Nintendo Switch
 controller mapper for Windows, built on the community LTS line
 ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5 + upstream
@@ -85,6 +85,16 @@ WindowsInput 6.6.0) are built from the submodules.
 - `docs/security-audit.md` — audit of every component used
 - `docs/polling-audit.md` — polling/spin sweep (fixed + candidates)
 - `docs/audit-ranked-8.6.md` — ranked remaining opportunities
+- `docs/issue-sweep.md` — old BetterJoy issues vs our fixes (coverage map)
+- `docs/gyro-calibration.md` — gyro centering (#374) investigation
+- `docs/low-battery.md` — low battery / reconnect storm investigation
+- `docs/virtual-pad-persistence.md` — Steam-style virtual pad persistence + USB/BT dedupe
+- `docs/mapping-optimization.md` — mapping pipeline simplification candidates
+- docs/issue-sweep.md — old BetterJoy issues vs our fixes (coverage map)
+- docs/gyro-calibration.md — gyro centering (#374) investigation
+- docs/low-battery.md — low battery / reconnect storm investigation
+- docs/virtual-pad-persistence.md — Steam-style virtual pad persistence + USB/BT dedupe
+- docs/mapping-optimization.md — mapping pipeline simplification candidates
 - `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md` — decisions
 - `AGENTS.md` — working agreement for contributors/agents
 
