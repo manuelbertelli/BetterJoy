@@ -553,11 +553,23 @@ public class Joycon
         {
             Span<byte> buf = stackalloc byte[ReportLength];
 
-            // Get MAC
-            if (USBCommandCheck(0x01, buf) < 10)
+            // Get MAC. The controller answers this inconsistently across USB
+            // sessions (can occur when the previous connection wasn't closed
+            // properly), so retry a few times before falling back to the heavy
+            // HCI reset that re-enumerates the device.
+            for (int tries = 0; ; ++tries)
             {
-                // can occur when USB connection isn't closed properly
-                throw new DeviceComFailedException("reset mac");
+                if (USBCommandCheck(0x01, buf) >= 10)
+                {
+                    break;
+                }
+
+                if (tries >= 3)
+                {
+                    throw new DeviceComFailedException("reset mac");
+                }
+
+                Thread.Sleep(250);
             }
 
             buf.Slice(4, macBytes.Length).CopyTo(macBytes);
