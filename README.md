@@ -16,8 +16,8 @@ range) — a mesma abordagem do Steam Input — sem recalibrações artificiais.
 | Attach USB | Falhava na 1ª conexão (ACKs perdidos entre reports antigos; ordem de init e leitura de MAC erradas) | Handshake primeiro (0x80 0x02) + retry com delay na 2ª handshake pós-baud + **MAC via subcomando 0x02 (device info, como no hid-nintendo)** + deadline real (1s) em vez de 10 tentativas fixas |
 | Reconexão | Loop infinito connect→drop quando outro app segura o controle (ex.: RetroArch) | Proteção: 3 falhas em 30s pausam as tentativas até a próxima janela |
 | Stick direito | Faixas de calibração impossíveis (máx < mín) por parser rotacionado/errado | Decodificação correta dos 9 bytes por slot conforme o layout documentado do chip (esquerda: máx/máx/centro/centro/mín/mín; direita: centro/centro/mín/mín/máx/máx) + deadzone do stick direito usando o próprio stick |
-| LED do Home | Pulsava fraco (intensidade 6%, 15 ciclos); não apagava ao fechar (comando engolido na rajada de desligamento) | LED **fixo a 100%** enviado **uma vez no evento Ready** (sem keepalive) e **desligado no close com sequenciamento pelo ACK** do controle |
-| Rumble | Muito forte vs nativo; fila varrida por polling (200×/s mesmo ocioso) | Ganho configurável `RumbleStrength` (default 0.5) + fila **dirigida por evento** (acorda no enqueue, CPU ocioso ~0%) |
+| LED do Home | Pulsava fraco (intensidade 6%, 15 ciclos); não apagava ao fechar; sem desligamento limpo | LED **fixo a 100%** enviado uma vez no evento Ready; **rotina única `Shutdown()`** (home light → LEDs de jogador → power-off nativo HCI 0x00, encadeada nos ACKs do controle) disparada por: fechar o app, **segurar Home 1,5s** ou **inatividade** (`PowerOffInactivity`, default 5 min) |
+| Rumble | Muito forte vs nativo; fila varrida por polling (200×/s mesmo ocioso); rajada de sondagem na conexão | Ganho configurável `RumbleStrength` (default 0.5), fila **dirigida por evento**, e supressão da sondagem do Windows/ViGEm nos primeiros 2s — conexão e desligamento **silenciosos** |
 | Latência | — | Instrumentação no pipeline: read→submit ≈ **0,02 ms** (p95); ver `docs/latency-baseline.md` |
 | Drivers | HIDGuardian morto (quebrava o BT, #943) | HidHide (substituição já presente na base LTS; mantida) |
 
@@ -30,9 +30,12 @@ com erro ≤4% (ver `docs/latency-baseline.md`).
    - `ViGEmBus_1.22.0_x64_x86_arm64.exe`
    - `HidHide_1.5.230_x64.exe` (recomendado: esconde o controle físico dos jogos)
 2. Reinicie o PC (o instalador do HidHide reinicia sozinho em modo silencioso).
-3. Execute `BetterJoy.exe` (build **self-contained** — não precisa instalar .NET).
-4. Conecte o controle (USB ou Bluetooth).
-5. **Steam:** se o Steam estiver com "Switch Pro Configuration Support" ativo,
+3. Instale o **.NET 10 Desktop Runtime** (o build é framework-dependent, o que
+   o deixa compatível com o Smart App Control do Windows):
+   `winget install Microsoft.DotNet.DesktopRuntime.10`
+4. Execute `BetterJoy.exe`.
+5. Conecte o controle (USB ou Bluetooth).
+6. **Steam:** se o Steam estiver com "Switch Pro Configuration Support" ativo,
    desligue essa opção ou deixe o HidHide resolver — dois donos para o mesmo
    controle causam desconexões.
 
@@ -80,8 +83,10 @@ v8.5.0a e o ViGEmClient vem do histórico do fork ViGEm.NET (hashes em
 - **Cemu/gyro:** o MAC do controle passou a ser o canônico (igual ao kernel
   Linux, `1E:32:BE:09:55:D0` no controle de teste) — se o Cemu estava pareado
   com o MAC antigo (invertido), basta selecionar o controle de novo.
-- Validação em **Bluetooth** ainda pendente.
-- Comparativo A/B com o Steam em jogo real pendente.
+- Comparativo A/B com o Steam em jogo real pendente (validação de sensação:
+  rumble/sticks/lag em sessão de jogo).
+- Renomear o projeto para "MuchBetterJoy" (AssemblyName, namespace, título da
+  janela, nome do config e GUID do mutex) — decisão do usuário.
 
 ## Licença
 
