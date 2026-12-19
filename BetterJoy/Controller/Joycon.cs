@@ -194,9 +194,17 @@ public class Joycon
     public int PacketCounter;
 
     // For UdpServer
-    public int PadId;
+    public int PadId
+    {
+        get => Controller.PadId;
+        set => Controller.PadId = value;
+    }
 
-    public MacAddress MacAddress = new();
+    public MacAddress MacAddress
+    {
+        get => Controller.MacAddress;
+        set => Controller.MacAddress = value;
+    }
     public readonly string Path;
 
     private Thread? _receiveReportsThread;
@@ -570,7 +578,8 @@ public class Joycon
 
     private void GetMAC()
     {
-        Span<byte> macBytes = MacAddress;
+        MacAddress mac = default;
+        Span<byte> macBytes = mac;
 
         if (IsUSB)
         {
@@ -588,6 +597,7 @@ public class Joycon
                 {
                     response.Payload.Slice(4, macBuf.Length).CopyTo(macBuf);
                     macBuf.Reverse();
+                    Controller.MacAddress = mac;
                     SerialOrMac = MacAddress.ToString();
                     DebugPrint($"MAC: {MacAddress}", DebugType.Comms);
                     return;
@@ -615,6 +625,7 @@ public class Joycon
             // the device-info answer used on USB (0x02): reverse so both
             // transports expose the same canonical MAC (and identity).
             macBytes.Reverse();
+            Controller.MacAddress = mac;
             SerialOrMac = MacAddress.ToString();
             DebugPrint($"MAC: {MacAddress}", DebugType.Comms);
         }

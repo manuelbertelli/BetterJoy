@@ -589,7 +589,8 @@ public class UdpServer
         outputData[outIdx++] = (byte)ControllerModel.DS4;
         outputData[outIdx++] = (byte)(controller.IsUSB ? ControllerConnection.USB : ControllerConnection.Bluetooth);
 
-        ReadOnlySpan<byte> macAddress = controller.MacAddress;
+        MacAddress mac = controller.MacAddress;
+        ReadOnlySpan<byte> macAddress = mac;
         if (macAddress.Length == 6)
         {
             macAddress.CopyTo(outputData.Slice(outIdx, macAddress.Length));
