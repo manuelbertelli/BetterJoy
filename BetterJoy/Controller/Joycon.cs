@@ -185,8 +185,9 @@ public class Joycon
     public readonly bool IsUSB;
     private long _lastStickDoubleClick = -1;
 
-    public OutputControllerDualShock4 OutDs4;
-    public OutputControllerXbox360 OutXbox;
+    public readonly ControllerSession Controller;
+    public OutputControllerDualShock4 OutDs4 => Controller.OutDs4;
+    public OutputControllerXbox360 OutXbox => Controller.OutXbox;
     private readonly Lock _updateInputLock = new();
     private readonly Lock _ctsCommunicationsLock = new();
 
@@ -297,11 +298,9 @@ public class Joycon
         _CommandLength = isUSB ? 64 : 49;
         _MixedComsLength = Math.Max(ReportLength, _CommandLength);
 
-        OutXbox = new OutputControllerXbox360();
-        OutXbox.FeedbackReceived += ReceiveRumble;
-
-        OutDs4 = new OutputControllerDualShock4();
-        OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
+        Controller = new ControllerSession();
+        Controller.OutXbox.FeedbackReceived += ReceiveRumble;
+        Controller.OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
 
         TimestampCreation = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
     }
@@ -1066,8 +1065,8 @@ public class Joycon
         OutXbox.Disconnect();
         OutDs4.Disconnect();
 
-        OutXbox = xbox;
-        OutDs4 = ds4;
+        Controller.OutXbox = xbox;
+        Controller.OutDs4 = ds4;
 
         OutXbox.FeedbackReceived += ReceiveRumble;
         OutDs4.FeedbackReceived += Ds4_FeedbackReceived;

@@ -10,8 +10,8 @@ public class ControllerSession
 {
     public MacAddress MacAddress { get; set; } = new();
     public int PadId { get; set; }
-    public OutputControllerXbox360 OutXbox { get; } = new();
-    public OutputControllerDualShock4 OutDs4 { get; } = new();
+    public OutputControllerXbox360 OutXbox { get; set; } = new();
+    public OutputControllerDualShock4 OutDs4 { get; set; } = new();
 
     // The transport whose reports currently drive the virtual pad; null when no
     // transport is connected.
