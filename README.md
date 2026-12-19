@@ -78,15 +78,28 @@ v8.5.0a e o ViGEmClient vem do histórico do fork ViGEm.NET (hashes em
 - `docs/polling-audit.md` — varredura de polling/spins (corrigidos + candidatos)
 - `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md` — decisões
 
+## Smart App Control (Windows 11)
+
+Os binários deste projeto **não são assinados**. Em máquinas com o **Smart App
+Control ativo**, o Windows pode bloquear o executável ou a `BetterJoy.dll`
+("não é possível confirmar quem publicou"). Em máquinas sem SAC (a maioria),
+tudo funciona normalmente.
+
+Opções em máquina com SAC ativo:
+- desligar o SAC (Configurações → Segurança do Windows → Controle de aplicativos
+  e navegador → Smart App Control) — decisão do usuário; não é reversível sem
+  reset do Windows;
+- ou usar um build já aprovado pelo SAC (o build de desenvolvimento via host do
+  dotnet é aceito), executando: `"C:\Program Files\dotnet\dotnet.exe" BetterJoy.dll`.
+- a solução definitiva para distribuição é **assinatura de código** (certificado).
+
 ## Pendências conhecidas
 
 - **Cemu/gyro:** o MAC do controle passou a ser o canônico (igual ao kernel
   Linux, `1E:32:BE:09:55:D0` no controle de teste) — se o Cemu estava pareado
   com o MAC antigo (invertido), basta selecionar o controle de novo.
-- Comparativo A/B com o Steam em jogo real pendente (validação de sensação:
-  rumble/sticks/lag em sessão de jogo).
-- Renomear o projeto para "MuchBetterJoy" (AssemblyName, namespace, título da
-  janela, nome do config e GUID do mutex) — decisão do usuário.
+- Validação em jogo real: **aprovada pelo usuário** (precisão, resposta,
+  conexão e rumble — "parece o console").
 
 ## Licença
 
