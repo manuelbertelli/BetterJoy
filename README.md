@@ -16,8 +16,8 @@ range) — a mesma abordagem do Steam Input — sem recalibrações artificiais.
 | Attach USB | Falhava na 1ª conexão (ACKs perdidos entre reports antigos; ordem de init e leitura de MAC erradas) | Handshake primeiro (0x80 0x02) + retry com delay na 2ª handshake pós-baud + **MAC via subcomando 0x02 (device info, como no hid-nintendo)** + deadline real (1s) em vez de 10 tentativas fixas |
 | Reconexão | Loop infinito connect→drop quando outro app segura o controle (ex.: RetroArch) | Proteção: 3 falhas em 30s pausam as tentativas até a próxima janela |
 | Stick direito | Faixas de calibração impossíveis (máx < mín) por parser rotacionado/errado | Decodificação correta dos 9 bytes por slot conforme o layout documentado do chip (esquerda: máx/máx/centro/centro/mín/mín; direita: centro/centro/mín/mín/máx/máx) + deadzone do stick direito usando o próprio stick |
-| LED do Home | Pulsava fraco (intensidade 6%, 15 ciclos) | LED **fixo a 100%** (como nativo/Steam) |
-| Rumble | Muito forte vs nativo | Ganho configurável `RumbleStrength` (default 0.5) |
+| LED do Home | Pulsava fraco (intensidade 6%, 15 ciclos); não apagava ao fechar (comando engolido na rajada de desligamento) | LED **fixo a 100%** enviado **uma vez no evento Ready** (sem keepalive) e **desligado no close com sequenciamento pelo ACK** do controle |
+| Rumble | Muito forte vs nativo; fila varrida por polling (200×/s mesmo ocioso) | Ganho configurável `RumbleStrength` (default 0.5) + fila **dirigida por evento** (acorda no enqueue, CPU ocioso ~0%) |
 | Latência | — | Instrumentação no pipeline: read→submit ≈ **0,02 ms** (p95); ver `docs/latency-baseline.md` |
 | Drivers | HIDGuardian morto (quebrava o BT, #943) | HidHide (substituição já presente na base LTS; mantida) |
 
@@ -58,6 +58,7 @@ com erro ≤4% (ver `docs/latency-baseline.md`).
 pwsh -File scripts\bootstrap-build.ps1        # build baseline
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" test tests\BetterJoy.Tests\BetterJoy.Tests.csproj -c Release
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" publish BetterJoy\BetterJoy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release
+pwsh -File scripts\analyze-log.ps1 -Path release\LogDebug.txt   # resumo de uma sessão de debug
 ```
 
 Sem Visual Studio/MSVC: os DLLs nativos (hidapi x86/x64) vêm do release oficial
@@ -71,7 +72,8 @@ v8.5.0a e o ViGEmClient vem do histórico do fork ViGEm.NET (hashes em
 - `docs/issue-triage.md` — mapa dos bugs → issues do upstream/forks
 - `docs/latency-baseline.md` — medições e validação com hardware real
 - `docs/security-audit.md` — auditoria de todos os componentes usados
-- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md` — decisões
+- `docs/polling-audit.md` — varredura de polling/spins (corrigidos + candidatos)
+- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md` — decisões
 
 ## Pendências conhecidas
 
