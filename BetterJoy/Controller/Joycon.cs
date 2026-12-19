@@ -1582,8 +1582,13 @@ public class Joycon
     // Must be done by all controllers when their motion is updated (in the case they are joined)
     private void DoThingsWithMotionEachController()
     {
-        // Filtered motion data
-        _AHRS.GetEulerAngles(_curRotation);
+        // Filtered motion data: only computed when a consumer exists
+        // (gyro mouse/stick/sliders with UseFilteredMotion). DSU uses the raw
+        // motion; shake uses the raw accelerometer.
+        if (NeedsFilteredMotion())
+        {
+            _AHRS.GetEulerAngles(_curRotation);
+        }
 
         DetectShake();
 
@@ -2383,16 +2388,20 @@ public class Joycon
             _motion.Gyroscope.Y = temp;
         }
 
-        // Update rotation Quaternion
-        var degToRad = 0.0174533f;
-        _AHRS.Update(
-            _motion.Gyroscope.X * degToRad,
-            _motion.Gyroscope.Y * degToRad,
-            _motion.Gyroscope.Z * degToRad,
-            _motion.Accelerometer.X,
-            _motion.Accelerometer.Y,
-            _motion.Accelerometer.Z
-        );
+        // Update rotation Quaternion (only when a consumer of the filtered
+        // orientation exists; see NeedsFilteredMotion)
+        if (NeedsFilteredMotion())
+        {
+            var degToRad = 0.0174533f;
+            _AHRS.Update(
+                _motion.Gyroscope.X * degToRad,
+                _motion.Gyroscope.Y * degToRad,
+                _motion.Gyroscope.Z * degToRad,
+                _motion.Accelerometer.X,
+                _motion.Accelerometer.Y,
+                _motion.Accelerometer.Z
+            );
+        }
 
         return true;
     }
@@ -2685,6 +2694,21 @@ public class Joycon
     private bool UseGyroAnalogSliders()
     {
         return Config.GyroAnalogSliders && MotionSupported() && (!IsJoycon || Other != null);
+    }
+
+    // True only when something actually consumes the filtered orientation
+    // (AHRS/Euler). Consumers: gyro mouse, gyro stick (joy_left/joy_right) and
+    // gyro analog sliders — all only when UseFilteredMotion is on. DSU motion
+    // uses the raw gyro/accel; DetectShake uses the raw accelerometer.
+    private bool NeedsFilteredMotion()
+    {
+        if (!Config.UseFilteredMotion)
+        {
+            return false;
+        }
+
+        bool gyroFeatureActive = Config.ExtraGyroFeature == "mouse" || Config.ExtraGyroFeature.StartsWith("joy");
+        return UseGyroAnalogSliders() || (IsPrimaryGyro && gyroFeatureActive);
     }
 
     private bool DumpCalibrationData()
