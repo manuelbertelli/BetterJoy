@@ -34,16 +34,17 @@ lag/Steam/crashes · #667 keeps dropping · #646 knock-off Joy-Cons.
 | Driver/BT breakage: #943 | **covered** | HidHide replaces dead HIDGuardian |
 | Rumble strength / low-battery: #761, #973 | **partly** | RumbleStrength + silent shutdown/probe burst; low-battery behavior **not verified** |
 | Crash on read: #513 | **not investigated** | upstream refactors may have fixed it; needs a report |
-| Gyro centering: #374 | **not addressed** | candidate |
+| Gyro centering: #374 | **investigated — no code bug** | calibration applied correctly; residual ≈0.33 °/s (X) is hardware (docs/gyro-calibration.md) |
 | Features not done: #419/#268/#423 third-party pads, #198 gyro→mouse (fork has `ExtraGyroFeature`), #691 NES (fork has), #866 N64 (upstream added + fork has), #73 per-controller configs, #30 remove HIDHide, #52 Switch 2, #41 Famicom mic, #68 DS4 buttons, #2 (done in s5bug) | — | out of scope / upstream already has some |
 
 ## Opportunities not yet seen in our fixes
 
-1. **Gyro centering** (#374) — verify whether gyro calibration/motion calibration
-   handles it.
-2. **Low-battery behavior** (#761, #973) — check the app's low-battery path
+1. **Low-battery behavior** (#761, #973) — check the app's low-battery path
    (notifications/rumble spam).
-3. **Two Bluetooth controllers delay** (#571) — not reproducible here (one pad).
-4. **#513 crash on read** — check if still possible with the new blocking read.
+2. **Two Bluetooth controllers delay** (#571) — not reproducible here (one pad).
+3. **#513 crash on read** — check if still possible with the new blocking read.
+
+(#374 gyro centering: investigated 2026-12-19 — no code bug; see
+`docs/gyro-calibration.md`.)
 
 Classification is by symptom match to our fixes, not individual reproduction.
