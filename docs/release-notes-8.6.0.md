@@ -59,8 +59,8 @@ Dois formatos (escolha conforme o caso):
 
 | Arquivo | Requisito | Quando usar |
 |---|---|---|
-| `BetterJoy-8.6.0-win-x64.zip` (~10 MB) | .NET 10 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.10`) | Recomendado: compatível com Smart App Control |
-| `BetterJoy-8.6.0-win-x64-selfcontained.zip` (~186 MB) | nenhum | "Baixar e rodar" em máquinas sem SAC |
+| `BetterJoy-8.6.0-win-x64.zip` (~10,6 MB) | .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`) | Recomendado: compatível com Smart App Control |
+| `BetterJoy-8.6.0-win-x64-selfcontained.zip` (~85,8 MB) | nenhum | "Baixar e rodar" em máquinas sem SAC |
 
 Ambos incluem os drivers (`Drivers\ViGEmBus...` e `Drivers\HidHide...`) e o
 `NOTICE`. Instalação completa no `README.md`.
@@ -71,3 +71,10 @@ Base: BetterJoy © David Khachaturov (MIT) e a linha LTS comunitária
 (d3xMachina, s5bug e contribuidores). Correções desta versão validadas com o
 Pro Controller do usuário, seguindo a regra "parâmetros do controle lidos
 diretamente do chip, sem recalibrações artificiais".
+
+## Base
+
+Rebased sobre o upstream de 19/12/2026 (d3xMachina 2a924fa): .NET 11 +
+leitura HID bloqueante com interrupt (hidapi 0.16). Requer .NET 11 Desktop
+Runtime no zip framework-dependent; o self-contained nao precisa de runtime.
+

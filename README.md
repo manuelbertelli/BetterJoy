@@ -30,9 +30,9 @@ com erro ≤4% (ver `docs/latency-baseline.md`).
    - `ViGEmBus_1.22.0_x64_x86_arm64.exe`
    - `HidHide_1.5.230_x64.exe` (recomendado: esconde o controle físico dos jogos)
 2. Reinicie o PC (o instalador do HidHide reinicia sozinho em modo silencioso).
-3. Instale o **.NET 10 Desktop Runtime** (o build é framework-dependent, o que
+3. Instale o **.NET 11 Desktop Runtime** (o build é framework-dependent, o que
    o deixa compatível com o Smart App Control do Windows):
-   `winget install Microsoft.DotNet.DesktopRuntime.10`
+   `winget install Microsoft.DotNet.DesktopRuntime.11`
 4. Execute `BetterJoy.exe`.
 5. Conecte o controle (USB ou Bluetooth).
 6. **Steam:** se o Steam estiver com "Switch Pro Configuration Support" ativo,
@@ -56,7 +56,7 @@ com erro ≤4% (ver `docs/latency-baseline.md`).
 ## Build (desenvolvedor)
 
 ```powershell
-# 1. dependências: git, SDK .NET 10 (scripts/bootstrap-build.ps1 usa
+# 1. dependências: git, SDK .NET 11 (scripts/bootstrap-build.ps1 usa
 #    %LOCALAPPDATA%\Microsoft\dotnet se instalado via dotnet-install)
 pwsh -File scripts\bootstrap-build.ps1        # build baseline
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" test tests\BetterJoy.Tests\BetterJoy.Tests.csproj -c Release
