@@ -52,8 +52,7 @@ public class SubCommandReturnPacket : IncomingPacket
 
 
     public SubCommandOperation SubCommandOperation =>
-        BitWrangler.ByteToEnumOrDefault(
-            BitWrangler.UpperNibble(Raw[SubCommandOperationIndex]), SubCommandOperation.Unknown);
+        BitWrangler.ByteToEnumOrDefault(Raw[SubCommandOperationIndex], SubCommandOperation.Unknown);
 
     public ReadOnlySpan<byte> Payload => Raw[PayloadStartIndex..];
 
