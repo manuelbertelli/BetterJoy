@@ -666,21 +666,23 @@ public class Joycon
             return false;
         }
 
-        var intensity = (byte)(on ? 0x1 : 0x0);
-        const byte NbCycles = 0xF; // 0x0 for permanent light
+        // Native behavior: LED permanently on at 100% intensity (like the
+        // console/Steam). Reference: dekuNukem subcommand 0x38 notes.
+        // Byte 0: mini cycles 0x0 | global duration 0xF (175ms)
+        // Byte 1: start intensity 0xF | full cycles 0x0 (repeat forever ->
+        //         after the 1st mini cycle the LED stays on at start intensity)
+        // Byte 2: mini cycle 1 intensity 0xF (mini cycle 2 unused)
+        // Byte 3: fading/duration multipliers 0x11
+        const byte StartIntensity = 0xF;
+        const byte MiniCycleIntensity = 0xF;
+        const byte NbFullCycles = 0x0;
 
         Span<byte> buf =
         [
-            // Global settings
-            0x0F, // 0XF = 175ms base duration
-            BitWrangler.EncodeNibblesAsByteLittleEndian(NbCycles, intensity),
-
-            // Mini cycle 1
-            // Somehow still used when buf[0] high nibble is set to 0x0
-            // Increase the multipliers (like 0xFF instead of 0x11) to increase the duration beyond 2625ms
-            BitWrangler.LowerToUpper(intensity), // intensity | not used
-            0x11, // transition multiplier | duration multiplier, both use the base duration
-            0xFF, // not used
+            0x0F,
+            BitWrangler.EncodeNibblesAsByteLittleEndian(NbFullCycles, on ? StartIntensity : (byte)0x0),
+            BitWrangler.EncodeNibblesAsByteLittleEndian(0x0, on ? MiniCycleIntensity : (byte)0x0),
+            0x11,
         ];
 
         Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
@@ -2550,7 +2552,11 @@ public class Joycon
             return;
         }
 
-        _rumbles.Enqueue(lowFreq, highFreq, lowAmplitude, highAmplitude);
+        // RumbleStrength scales the XInput feedback down: the Switch motors are
+        // much stronger than the native console rumble at full XInput amplitude,
+        // so the default keeps the experience closer to Steam/native.
+        float strength = Config.RumbleStrength;
+        _rumbles.Enqueue(lowFreq, highFreq, lowAmplitude * strength, highAmplitude * strength);
     }
 
     private int Subcommand(SubCommandOperation sc, ReadOnlySpan<byte> bufParameters, bool print = true)

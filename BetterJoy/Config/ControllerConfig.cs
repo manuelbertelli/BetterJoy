@@ -9,6 +9,7 @@ public class ControllerConfig : Config
     public int LowFreq = 160;
     public int HighFreq = 320;
     public bool EnableRumble = true;
+    public float RumbleStrength = 0.5f;
     public bool ShowAsXInput = true;
     public bool ShowAsDs4 = false;
     public float StickLeftDeadzone = 0.15f;
@@ -51,6 +52,7 @@ public class ControllerConfig : Config
         LowFreq = config.LowFreq;
         HighFreq = config.HighFreq;
         EnableRumble = config.EnableRumble;
+        RumbleStrength = config.RumbleStrength;
         ShowAsXInput = config.ShowAsXInput;
         ShowAsDs4 = config.ShowAsDs4;
         StickLeftDeadzone = config.StickLeftDeadzone;
@@ -92,6 +94,7 @@ public class ControllerConfig : Config
         TryUpdateSetting("LowFreqRumble", ref LowFreq);
         TryUpdateSetting("HighFreqRumble", ref HighFreq);
         TryUpdateSetting("EnableRumble", ref EnableRumble);
+        TryUpdateSetting("RumbleStrength", ref RumbleStrength);
         TryUpdateSetting("ShowAsXInput", ref ShowAsXInput);
         TryUpdateSetting("ShowAsDS4", ref ShowAsDs4);
         TryUpdateSetting("StickLeftDeadzone", ref StickLeftDeadzone);
