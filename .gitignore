@@ -271,3 +271,8 @@ build/
 !README.txt
 # release builds
 release/
+
+# release artifacts (go as GitHub release assets)
+release-fd/
+release-sc/
+BetterJoy-*.zip
