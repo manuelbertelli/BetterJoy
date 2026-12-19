@@ -68,24 +68,14 @@ public class JoyconManager
     // same device path reconnects — the virtual pad is not unplugged/replugged.
     private readonly Dictionary<string, (OutputControllerXbox360 Xbox, OutputControllerDualShock4 Ds4)> _parkedOutputs = [];
 
-    // Identity used for dedupe and pad persistence: the controller MAC (the
-    // same over USB and Bluetooth). USB reports it through the device-info
-    // subcommand, Bluetooth derives it from the HID serial in the opposite
-    // byte order, so pick a canonical byte order for the key. Falls back to
+    // Identity used for dedupe and pad persistence: the controller MAC, which
+    // is canonical for both transports (GetMAC reverses the Bluetooth serial
+    // to the same byte order as the USB device-info answer). Falls back to
     // the device path when the controller does not report a MAC.
     private static string IdentityOf(Joycon controller)
     {
         var mac = controller.MacAddress.ToString();
-        if (mac == "000000000000")
-        {
-            return controller.Path;
-        }
-
-        var reversed = string.Concat(Enumerable.Range(0, 6)
-            .Reverse()
-            .Select(i => mac.AsSpan(i * 2, 2).ToString()));
-
-        return string.CompareOrdinal(mac, reversed) <= 0 ? mac : reversed;
+        return mac == "000000000000" ? controller.Path : mac;
     }
 
     private class DeviceNotification

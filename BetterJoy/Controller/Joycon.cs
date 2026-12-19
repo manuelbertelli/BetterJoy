@@ -611,6 +611,13 @@ public class Joycon
             {
                 macBytes[n] = byte.Parse(SerialNumber.AsSpan(n * 2, 2), NumberStyles.HexNumber);
             }
+
+            // The HID serial lists the MAC bytes in the opposite order from
+            // the device-info answer used on USB (0x02): reverse so both
+            // transports expose the same canonical MAC (and identity).
+            macBytes.Reverse();
+            SerialOrMac = MacAddress.ToString();
+            DebugPrint($"MAC: {MacAddress}", DebugType.Comms);
         }
         // could not parse mac address, ignore
         catch (Exception e)

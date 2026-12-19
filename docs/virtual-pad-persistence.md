@@ -35,10 +35,10 @@ serial numbers** per transport:
 
 The MAC is the same, but byte order is not: USB (device-info subcommand)
 gives `1e32be0955d0`; Bluetooth derives it from the HID serial as
-`d05509be321e` (the reverse). `IdentityOf()` normalizes the byte order
-(lexicographically smaller of the two forms) and falls back to the device path
-when the MAC is zero (some third-party pads).
-
+`d05509be321e` (the reverse). Fix at the source: the Bluetooth `GetMAC()`
+reverses the parsed serial — both transports now expose the same canonical
+MAC (and `SerialOrMac`), so `IdentityOf()` is just `MacAddress.ToString()`
+(falls back to the device path when the MAC is zero).
 With the identity, a second connection of the same controller **replaces** the
 older one instead of listing the controller twice:
 `"Pro controller replaced by a new connection of the same controller."`
@@ -61,8 +61,7 @@ BTC/USB swap (was 2 before).
 
 ## Not changed
 
-- `MacAddress` still holds what each transport reports (the normalization is
-  only for the identity key) — DSU/queue code is unaffected.
+- `MacAddress` is now canonical on both transports (Bluetooth MAC changed: a Cemu/DSU client paired by the old reversed MAC needs to select the controller again). (was: the normalization is
 - The Joycon joined-pair flow is untouched.
 
 ## Slot after replacement
