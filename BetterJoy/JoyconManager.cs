@@ -54,6 +54,13 @@ public class JoyconManager
 
     private readonly Lock _joinOrSplitJoyconLock = new();
 
+    // Loop protection: stop auto-reconnect after repeated attach failures on the
+    // same device path (e.g. another program holding the controller). Attempts
+    // resume once the failure window expires or the controller reconnects.
+    private const int MaxAttachFailures = 3;
+    private static readonly TimeSpan AttachFailureWindow = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<string, (int Failures, long LastFailure)> _attachFailures = [];
+
     private class DeviceNotification
     {
         public enum Type
@@ -293,6 +300,17 @@ public class JoyconManager
 
     private void OnDeviceConnected(string path, string serial, Joycon.ControllerType type, bool isUSB, bool isThirdparty, bool reconnect = false)
     {
+        if (_attachFailures.TryGetValue(path, out var failure) &&
+            failure.Failures >= MaxAttachFailures &&
+            Stopwatch.GetElapsedTime(failure.LastFailure) < AttachFailureWindow)
+        {
+            _logger?.Log(
+                $"[{Joycon.GetControllerName(type)}] Too many attach attempts, waiting before trying again " +
+                $"(another program may be using the controller).",
+                LogLevel.Warning);
+            return;
+        }
+
         var device = HIDApi.Device.OpenPath(path);
         if (!device.IsValid)
         {
@@ -333,12 +351,15 @@ public class JoyconManager
         catch (Exception e)
         {
             _logger?.Log($"[P{index + 1}] Could not connect.", e);
+            _attachFailures[path] = (failure.Failures + 1, Stopwatch.GetTimestamp());
             return;
         }
         finally
         {
             Controllers.Add(controller);
         }
+
+        _attachFailures.Remove(path);
 
         _form.AddController(controller);
 

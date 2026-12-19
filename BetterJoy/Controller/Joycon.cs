@@ -112,6 +112,8 @@ public class Joycon
     private const int DeviceErroredCode = -100; // custom error
 
     private const int ReportLength = 49;
+    private const int ResponseTimeoutMs = 1000;
+
     private readonly int _CommandLength;
     private readonly int _MixedComsLength; // when the buffer is used for both read and write to hid
 
@@ -225,6 +227,7 @@ public class Joycon
 
     private Stick _stick;
     private Stick _stick2;
+    private int _rawStickLogCount; // temporary diagnostic: caps raw-stick logging
 
     private CancellationTokenSource? _ctsCommunications;
     public ulong Timestamp { get; private set; }
@@ -487,10 +490,7 @@ public class Joycon
                 GetMAC();
             }
 
-            // set report mode to simple HID mode (fix SPI read not working when controller is already initialized)
-            // do not always send a response so we don't check if there is one
-            SetReportMode(InputReportMode.SimpleHID, false);
-
+            SetReportMode(InputReportMode.StandardFull, false);
             SetLowPowerState(false);
 
             //Make sure we're not actually a retro controller
@@ -509,8 +509,6 @@ public class Joycon
             SetLEDByPlayerNum(PadId);
 
             SetFeatures();
-
-            SetReportMode(InputReportMode.StandardFull);
 
             State = Status.Attached;
 
@@ -893,10 +891,13 @@ public class Joycon
             {
                 //SetMotion(false);
                 //SetRumble(false);
-                var sent = Retry(() => SetReportMode(InputReportMode.SimpleHID));
+                // Turn the LEDs off before leaving standard mode: some controllers
+                // stop answering subcommands once in simple HID mode, which made
+                // every SetPlayerLED retry time out.
+                var sent = Retry(() => SetPlayerLED(0));
                 if (sent)
                 {
-                    Retry(() => SetPlayerLED(0));
+                    Retry(() => SetReportMode(InputReportMode.SimpleHID));
                 }
 
                 // Commented because you need to restart the controller to reconnect in usb again with the following
@@ -2088,6 +2089,12 @@ public class Joycon
 
             CalculateStickCenter(_stickPrecal, cal, dz, range, antiDeadzone, ref _stick);
 
+            if (_rawStickLogCount < 300)
+            {
+                ++_rawStickLogCount;
+                DebugPrint($"Raw sticks: L=({_stickPrecal.X},{_stickPrecal.Y}) R=({_stick2Precal.X},{_stick2Precal.Y})", DebugType.Threading);
+            }
+
             if (IsPro)
             {
                 cal = _stick2Cal;
@@ -2528,7 +2535,8 @@ public class Joycon
             return null;
         }
 
-        for (int tries = 0; tries < 10; tries++)
+        long writeTs = Stopwatch.GetTimestamp();
+        do
         {
             length = Read(responseBuf); //Returns < 1 on error, 0 on timeout
 
@@ -2548,7 +2556,7 @@ public class Joycon
 
                 return response;
             }
-        }
+        } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs);
 
         DebugPrint("No response.", DebugType.Comms);
 
@@ -2603,6 +2611,9 @@ public class Joycon
         {
             var userStickData = ReadSPICheck(SPIPage.UserStickCalibration, ref ok);
             var factoryStickData = ReadSPICheck(SPIPage.FactoryStickCalibration, ref ok);
+
+            PrintArray<byte>(userStickData.AsSpan(), DebugType.Comms, "User stick cal raw: {0:S}");
+            PrintArray<byte>(factoryStickData.AsSpan(), DebugType.Comms, "Factory stick cal raw: {0:S}");
 
             var stick1Data = new ReadOnlySpan<byte>(userStickData, IsLeft ? 2 : 13, 9);
             var stick1Name = IsLeft ? "left" : "right";
@@ -2667,7 +2678,7 @@ public class Joycon
             {
                 offset = 0x12;
 
-                _deadZone2 = new StickDeadZoneCalibration(_stickCal, factoryDeadzoneData.AsSpan(offset, 2));
+                _deadZone2 = new StickDeadZoneCalibration(_stick2Cal, factoryDeadzoneData.AsSpan(offset, 2));
                 _range2 = new StickRangeCalibration(factoryDeadzoneData.AsSpan(offset + 1, 2));
             }
         }
@@ -2828,9 +2839,9 @@ public class Joycon
             return 0;
         }
 
-        int tries = 0;
         int length;
         bool responseFound;
+        long writeTs = Stopwatch.GetTimestamp();
 
         do
         {
@@ -2842,8 +2853,7 @@ public class Joycon
                 DebugPrint($"USB command read error: {ErrorMessage()}", DebugType.Comms);
             }
 
-            ++tries;
-        } while (tries < 10 && !responseFound && length >= 0);
+        } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs && !responseFound && length >= 0);
 
         if (!responseFound)
         {

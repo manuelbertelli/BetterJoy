@@ -46,21 +46,26 @@ public class StickLimitsCalibration
             throw new ArgumentException($"{nameof(StickLimitsCalibration)} expects 9 bytes, got {raw.Length}.");
         }
 
-        int offset = isLeft ? 0 : 6;
+        // Decode 6 x 12-bit values from the 9 bytes (pairs (0,1),(1,2),(3,4),(4,5),(6,7),(7,8)).
+        // Reference: dekuNukem/Nintendo_Switch_Reverse_Engineering, spi_flash_notes.md.
+        ushort s0 = BitWrangler.Lower3NibblesLittleEndian(raw[0], raw[1]);
+        ushort s1 = BitWrangler.Upper3NibblesLittleEndian(raw[1], raw[2]);
+        ushort s2 = BitWrangler.Lower3NibblesLittleEndian(raw[3], raw[4]);
+        ushort s3 = BitWrangler.Upper3NibblesLittleEndian(raw[4], raw[5]);
+        ushort s4 = BitWrangler.Lower3NibblesLittleEndian(raw[6], raw[7]);
+        ushort s5 = BitWrangler.Upper3NibblesLittleEndian(raw[7], raw[8]);
 
-        InitFromValues([
-            BitWrangler.Lower3NibblesLittleEndian(raw[IndexOffsetter(0, offset)], raw[IndexOffsetter(1, offset)]),
-            BitWrangler.Upper3NibblesLittleEndian(raw[IndexOffsetter(1, offset)], raw[IndexOffsetter(2, offset)]),
-            BitWrangler.Lower3NibblesLittleEndian(raw[IndexOffsetter(3, offset)], raw[IndexOffsetter(4, offset)]),
-            BitWrangler.Upper3NibblesLittleEndian(raw[IndexOffsetter(4, offset)], raw[IndexOffsetter(5, offset)]),
-            BitWrangler.Lower3NibblesLittleEndian(raw[IndexOffsetter(6, offset)], raw[IndexOffsetter(7, offset)]),
-            BitWrangler.Upper3NibblesLittleEndian(raw[IndexOffsetter(7, offset)], raw[IndexOffsetter(8, offset)]),
-        ], isLeft);
-    }
-
-    private static int IndexOffsetter(int index, int offset)
-    {
-        return (index + offset) % 9;
+        // Values are offsets from the stick center (the mapper divides by them).
+        // Left slot layout:  [X max-offset, Y max-offset, X center, Y center, X min-offset, Y min-offset]
+        // Right slot layout: [X center, Y center, X min-offset, Y min-offset, X max-offset, Y max-offset]
+        if (isLeft)
+        {
+            InitFromValues([s0, s1, s2, s3, s4, s5], isLeft);
+        }
+        else
+        {
+            InitFromValues([s4, s5, s0, s1, s2, s3], isLeft);
+        }
     }
 
     private void InitFromValues(ReadOnlySpan<ushort> values, bool? isLeft)
