@@ -924,7 +924,7 @@ public class Joycon
         _form.SetCharging(this, Charging);
     }
 
-    public void Detach(bool close = true)
+    public void Detach(bool close = true, bool keepVirtualPad = false)
     {
         if (State == Status.NotAttached)
         {
@@ -932,7 +932,12 @@ public class Joycon
         }
 
         AbortCommunicationThreads();
-        DisconnectViGEm();
+
+        if (!keepVirtualPad)
+        {
+            DisconnectViGEm();
+        }
+
         StopRumbleInSubcommands();
         _rumbles.Clear();
 
@@ -1007,17 +1012,52 @@ public class Joycon
 
     public void ConnectViGEm()
     {
-        if (Config.ShowAsXInput)
+        if (Config.ShowAsXInput && !OutXbox.IsConnected())
         {
             DebugPrint("Connect virtual xbox controller.", DebugType.Comms);
             OutXbox.Connect();
         }
 
-        if (Config.ShowAsDs4)
+        if (Config.ShowAsDs4 && !OutDs4.IsConnected())
         {
             DebugPrint("Connect virtual DS4 controller.", DebugType.Comms);
             OutDs4.Connect();
         }
+    }
+
+    // Steam-style: keep the virtual pad plugged when the physical controller
+    // drops — neutralized and with the old feedback handlers detached — so the
+    // same output object can be reused when the controller comes back.
+    public void ParkViGEm()
+    {
+        OutXbox.FeedbackReceived -= ReceiveRumble;
+        OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
+
+        OutXbox.UpdateInput(default);
+        OutDs4.UpdateInput(default);
+    }
+
+    // Take over the already-plugged outputs of a previous connection of the
+    // same controller (identity = MAC): the fresh pair created by this
+    // instance is unused (never connected) and is discarded.
+    public void AdoptOutputs(OutputControllerXbox360 xbox, OutputControllerDualShock4 ds4)
+    {
+        if (ReferenceEquals(OutXbox, xbox) && ReferenceEquals(OutDs4, ds4))
+        {
+            return;
+        }
+
+        OutXbox.FeedbackReceived -= ReceiveRumble;
+        OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
+
+        OutXbox.Disconnect();
+        OutDs4.Disconnect();
+
+        OutXbox = xbox;
+        OutDs4 = ds4;
+
+        OutXbox.FeedbackReceived += ReceiveRumble;
+        OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
     }
 
     public void DisconnectViGEm()

@@ -35,18 +35,27 @@ low-battery episode**:
 Not reproduced on hardware (needs a controller actually at critical battery);
 logic verified by inspection, build and the test suite.
 
-## Reconnect storm (reported by the user)
+## Reconnect storm (reported by the user) — fixed Steam-style
 
 At low battery the controller drops and reconnects over and over. Each cycle
-re-plugs the virtual pad and re-fires buttons (Home/Guide opens the Game Bar,
-stick clicks recenter the mouse, random clicks on screen) — the same symptom
-as double input.
+re-plugged the virtual pad and re-fired buttons (Home/Guide opens the Game
+Bar, stick clicks recenter the mouse, random clicks on screen).
 
-The existing `_attachFailures` loop protection only counts **failed** attaches
-(exception from `Attach`); these cycles attach successfully and were not
-throttled.
+Root cause (architecture, not protocol): `Joycon.Detach()` called
+`DisconnectViGEm()` — the virtual pad was unplugged on every physical drop
+and re-plugged on the next connect. Steam Input keeps its virtual gamepad
+plugged for the session; a reconnect only resumes input.
 
-`JoyconManager.OnDeviceConnected` now has a reconnect-storm detector:
-`MaxConnectsPerWindow = 3` successful attaches per device path inside a
-30-second `ConnectStormWindow`, after which new attempts are skipped (logged:
-"Reconnect storm … waiting before trying again") until the window elapses.
+Fix — Steam-style persistent virtual pad:
+
+- `JoyconManager.OnDeviceDisconnected` parks the outputs of a dropped
+  non-Joycon controller (`Joycon.ParkViGEm()` — feedback handlers detached,
+  input neutralized) and keeps them connected in `_parkedOutputs` keyed by
+  device path; `Detach(keepVirtualPad: true)` skips `DisconnectViGEm()`.
+- On reconnect the new `Joycon` receives those same output objects (ctor
+  parameters) and `ConnectViGEm()` skips outputs that are already connected.
+- `JoyconManager.Stop()` disconnects parked outputs at app exit.
+- Joycon pairs (joined halves) keep the old behavior.
+
+A first heuristic "reconnect storm" throttle (3 connects/30 s) was removed
+again once the pad itself stopped being re-plugged.

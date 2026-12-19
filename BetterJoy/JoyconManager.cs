@@ -1,5 +1,6 @@
 using BetterJoy.Collections;
 using BetterJoy.Controller;
+using BetterJoy.Controller.Mapping;
 using BetterJoy.Forms;
 using BetterJoy.HIDApi.Exceptions;
 using BetterJoy.HIDApi.Native;
@@ -62,12 +63,30 @@ public class JoyconManager
     private static readonly TimeSpan AttachFailureWindow = TimeSpan.FromSeconds(30);
     private readonly Dictionary<string, (int Failures, long LastFailure)> _attachFailures = [];
 
-    // Reconnect-storm protection: a controller that keeps connecting and
-    // dropping (e.g. low battery) would cycle the virtual pad and re-fire its
-    // buttons. N successful attaches inside the window pause new attempts.
-    private const int MaxConnectsPerWindow = 3;
-    private static readonly TimeSpan ConnectStormWindow = TimeSpan.FromSeconds(30);
-    private readonly Dictionary<string, (int Count, long WindowStart)> _connectStorm = [];
+    // Steam-style virtual pad persistence: when a non-Joycon controller drops,
+    // its outputs are kept (neutralized, still connected) and reused when the
+    // same device path reconnects — the virtual pad is not unplugged/replugged.
+    private readonly Dictionary<string, (OutputControllerXbox360 Xbox, OutputControllerDualShock4 Ds4)> _parkedOutputs = [];
+
+    // Identity used for dedupe and pad persistence: the controller MAC (the
+    // same over USB and Bluetooth). USB reports it through the device-info
+    // subcommand, Bluetooth derives it from the HID serial in the opposite
+    // byte order, so pick a canonical byte order for the key. Falls back to
+    // the device path when the controller does not report a MAC.
+    private static string IdentityOf(Joycon controller)
+    {
+        var mac = controller.MacAddress.ToString();
+        if (mac == "000000000000")
+        {
+            return controller.Path;
+        }
+
+        var reversed = string.Concat(Enumerable.Range(0, 6)
+            .Reverse()
+            .Select(i => mac.AsSpan(i * 2, 2).ToString()));
+
+        return string.CompareOrdinal(mac, reversed) <= 0 ? mac : reversed;
+    }
 
     private class DeviceNotification
     {
@@ -309,26 +328,6 @@ public class JoyconManager
 
     private void OnDeviceConnected(string path, string serial, Joycon.ControllerType type, bool isUSB, bool isThirdparty, bool reconnect = false)
     {
-        // Reconnect storm: count successful attaches inside a short window.
-        // A controller on its last legs (low battery) connects and drops over
-        // and over; each cycle re-plugs the virtual pad and re-fires buttons.
-        var now = Stopwatch.GetTimestamp();
-        var storm = _connectStorm.TryGetValue(path, out var s) &&
-                    Stopwatch.GetElapsedTime(s.WindowStart, now) < ConnectStormWindow
-            ? s
-            : (Count: 0, WindowStart: now);
-
-        if (storm.Count >= MaxConnectsPerWindow)
-        {
-            _logger?.Log(
-                $"[{Joycon.GetControllerName(type)}] Reconnect storm ({storm.Count} connections in " +
-                $"{ConnectStormWindow.TotalSeconds:0}s) - waiting before trying again.",
-                LogLevel.Warning);
-            return;
-        }
-
-        _connectStorm[path] = (storm.Count + 1, storm.WindowStart);
-
         if (_attachFailures.TryGetValue(path, out var failure) &&
             failure.Failures >= MaxAttachFailures &&
             Stopwatch.GetElapsedTime(failure.LastFailure) < AttachFailureWindow)
@@ -390,6 +389,32 @@ public class JoyconManager
 
         _attachFailures.Remove(path);
 
+        // Identity is the controller MAC: the same physical pad arrives with a
+        // different path — and a different USB/BT serial number — on each
+        // transport. Non-Joycon only (joined Joycon halves need their own flow).
+        if (!controller.IsJoycon)
+        {
+            var identity = IdentityOf(controller);
+
+            // Same controller already connected (e.g. the USB cable is pulled
+            // and Bluetooth connects, then USB comes back): replace the older
+            // connection instead of listing the controller twice. Its parked
+            // pad is taken over below.
+            var previous = Controllers.FirstOrDefault(c => !ReferenceEquals(c, controller) && IdentityOf(c) == identity);
+            if (previous != null)
+            {
+                _logger?.Log(
+                    $"[P{previous.PadId + 1}] {previous.GetControllerName()} replaced by a new connection of the same controller.",
+                    LogLevel.Info);
+                OnDeviceDisconnected(previous);
+            }
+
+            if (_parkedOutputs.Remove(identity, out var parked))
+            {
+                controller.AdoptOutputs(parked.Xbox, parked.Ds4);
+            }
+        }
+
         _form.AddController(controller);
 
         // attempt to auto join-up joycons on connection
@@ -445,7 +470,20 @@ public class JoyconManager
             controller.Drop(false, false);
         }
 
-        controller.Detach();
+        // Steam-style: for non-Joycon controllers the virtual pad outlives the
+        // physical connection (neutralized, kept plugged, reused on reconnect).
+        var persistVirtualPad = !controller.IsJoycon;
+        if (persistVirtualPad)
+        {
+            controller.ParkViGEm();
+        }
+
+        controller.Detach(keepVirtualPad: persistVirtualPad);
+
+        if (persistVirtualPad)
+        {
+            _parkedOutputs[IdentityOf(controller)] = (controller.OutXbox, controller.OutDs4);
+        }
 
         var otherController = controller.Other;
 
@@ -767,6 +805,15 @@ public class JoyconManager
 
             controller.Detach();
         }
+
+        // Virtual pads parked across reconnects are not in Controllers — close them.
+        foreach (var (xbox, ds4) in _parkedOutputs.Values)
+        {
+            xbox.Disconnect();
+            ds4.Disconnect();
+        }
+
+        _parkedOutputs.Clear();
 
         _ctsDevicesNotifications.Dispose();
 
