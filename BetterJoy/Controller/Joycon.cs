@@ -1817,8 +1817,11 @@ public class Joycon
                         // Clear the LEDs first: the controller keeps the home
                         // light on in its off/sleep state if the light register
                         // is left set (same symptom reported against Steam).
+                        // Fire-and-forget: during shutdown the controller stops
+                        // ACKing, and waiting just adds a ~1s gap between the
+                        // LEDs going dark.
                         SetHomeLight(false);
-                        SetPlayerLED(0);
+                        Subcommand(SubCommandOperation.SetPlayerLights, [0], false);
 
                         requestSuccess = PowerOff();
                         DebugPrint($"Request PowerOff: ok={requestSuccess}", DebugType.Comms);
