@@ -93,6 +93,14 @@ Opções em máquina com SAC ativo:
   dotnet é aceito), executando: `"C:\Program Files\dotnet\dotnet.exe" BetterJoy.dll`.
 - a solução definitiva para distribuição é **assinatura de código** (certificado).
 
+**Plano de assinatura futura:** quando o projeto crescer, o caminho gratuito
+para open-source é o **SignPath Foundation** — assina o exe e a DLL no GitHub
+Actions (build → SignPath → release assinada), o que elimina o bloqueio do
+SAC. Ferramentas de referência: `SignPath` (signpath.org) e o plugin
+`signpath/github-action-submit-signing-request`. Até lá, a orientação é a
+mesma dos oficiais: binário não-assinado + desligar o SAC em máquinas que o
+tenham ativo.
+
 ## Pendências conhecidas
 
 - **Cemu/gyro:** o MAC do controle passou a ser o canônico (igual ao kernel
