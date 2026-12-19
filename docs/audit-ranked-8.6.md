@@ -21,12 +21,12 @@ the logger, and the DSU server, compared with the canonical references
 
 | # | Opportunity | Impact | Effort | Risk | Note |
 |---|---|---|---|---|---|
-| 1 | **UdpServer pinned buffer pool** (`GC.AllocateArray(ReportSize, true)` per packet — only with a DSU/gyro client connected) | medium **when DSU is in use** (Cemu/gyro): removes one pinned allocation per report at ~66 Hz | low–medium | low | contiguous buffer per server loop instead of per packet; the hot path is unaffected when there are no clients |
+| 1 | ~~UdpServer pinned buffer pooling~~ — **invalid** (corrected 2026-12-19): `GC.AllocateArray` runs **once per loop** (`RunReceive`/`RunSend`), the buffer is reused for every packet — no pooling needed | — | — | — | the real per-report allocation on the DSU path is item 6 (`UdpControllerReport` + its `Motion[3]`) |
 | 2 | **Reconnection watchdog** — today it checks `timeSinceError` on every iteration; it could react directly to `ReceiveError` | low (only on error) | medium | medium | touches USB/BT reconnection — requires revalidating the cycles; real gain is small |
 | 3 | **Send thread pause loop**: `Thread.Sleep(10)` while paused (use the same semaphore signal) | low | low | low | pauses are rare (LED/power-off) |
 | 4 | **`GetControllerIndex`** — `while(true)` with no cap; with 8+ controllers it can yield `PadId` > 7 | very low (does not occur in use) | low | low–medium | touches the JoyCon pairing heuristic |
 | 5 | **Logger** — `new LogEntry` per line (channel + async writer) | very low (1 alloc per Info line; debug suppressed in production) | low | low | ObjectPool is already a dependency |
-| 6 | **`UdpControllerReport`** allocated per report when a DSU client is connected | low–medium | medium | medium | same path as item 1 |
+| 6 | **`UdpControllerReport`** allocated per report (with `new Motion[3]`) when a DSU client is connected | low–medium (DSU only) | medium | medium | pool the report or hoist the Motion array |
 
 ## Conclusion
 
