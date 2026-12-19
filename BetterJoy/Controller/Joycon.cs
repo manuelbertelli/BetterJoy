@@ -512,9 +512,7 @@ public class Joycon
                 throw new DeviceComFailedException("reset calibration");
             }
 
-            BlinkHomeLight();
             SetLEDByPlayerNum(PadId);
-
             SetFeatures();
 
             State = Status.Attached;
@@ -646,31 +644,6 @@ public class Joycon
     public bool SetPlayerLED(byte leds = 0x00)
     {
         return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
-    }
-
-    // Do not call after initial setup
-    public void BlinkHomeLight()
-    {
-        if (!HomeLightSupported())
-        {
-            return;
-        }
-
-        const byte Intensity = 0x1;
-
-        Span<byte> buf =
-        [
-            // Global settings
-            0x18,
-            0x01,
-
-            // Mini cycle 1
-            BitWrangler.LowerToUpper(Intensity),
-            0xFF,
-            0xFF,
-        ];
-
-        SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf);
     }
 
     public bool SetHomeLight(bool on)
@@ -888,23 +861,6 @@ public class Joycon
         _form.SetCharging(this, Charging);
     }
 
-    private static bool Retry(Func<bool> func, int waitMs = 500, int nbAttempt = 3)
-    {
-        bool success = false;
-
-        for (int attempt = 0; attempt < nbAttempt && !success; ++attempt)
-        {
-            if (attempt > 0)
-            {
-                Thread.Sleep(waitMs);
-            }
-
-            success = func();
-        }
-
-        return success;
-    }
-
     public void Detach(bool close = true)
     {
         if (State == Status.NotAttached)
@@ -921,19 +877,12 @@ public class Joycon
         {
             if (IsDeviceReady)
             {
-                //SetMotion(false);
-                //SetRumble(false);
-                // Turn the LEDs off before leaving standard mode: some controllers
-                // stop answering subcommands once in simple HID mode, which made
-                // every SetPlayerLED retry time out.
-                var sent = Retry(() => SetPlayerLED(0));
-                if (sent)
-                {
-                    Retry(() => SetReportMode(InputReportMode.SimpleHID));
-                }
-
-                // Commented because you need to restart the controller to reconnect in usb again with the following
-                //BTActivate();
+                // Turn the LEDs off while still in standard full mode (some
+                // controllers stop answering subcommands in simple HID mode),
+                // then switch to simple HID. Native behavior, one command each.
+                SetHomeLight(false);
+                SetPlayerLED(0);
+                SetReportMode(InputReportMode.SimpleHID);
             }
 
             if (close)
@@ -1717,11 +1666,7 @@ public class Joycon
     {
         const int SendRumbleIntervalMs = 10;
 
-        // the home light stays on for 2625ms, set to less than half in case of packet drop
-        const int SendHomeLightIntervalMs = 1250;
-
         Stopwatch timeSinceRumble = new();
-        Stopwatch timeSinceHomeLight = new();
         var oldHomeLEDOn = false;
 
         while (IsDeviceReady)
@@ -1756,11 +1701,12 @@ public class Joycon
             var subCommandSent = false;
             var homeLEDOn = Config.HomeLEDOn;
 
-            if ((oldHomeLEDOn != homeLEDOn) ||
-                (homeLEDOn && timeSinceHomeLight.ElapsedMilliseconds > SendHomeLightIntervalMs))
+            // This thread starts only after the controller is fully initialized
+            // (Begin() == "Ready"), so the first iteration is the ready event:
+            // apply the home light once, then only on config changes.
+            if (oldHomeLEDOn != homeLEDOn)
             {
-                subCommandSent = SetHomeLight(true);
-                timeSinceHomeLight.Restart();
+                subCommandSent = SetHomeLight(homeLEDOn);
                 oldHomeLEDOn = homeLEDOn;
             }
 
