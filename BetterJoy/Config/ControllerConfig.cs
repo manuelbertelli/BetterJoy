@@ -33,12 +33,11 @@ public class ControllerConfig : Config
     public int[] GyroMouseSensitivity = [1200, 800];
     public float GyroStickReduction = 1.5f;
     public float[] GyroStickSensitivity = [40.0f, 10.0f];
-    public bool HomeLongPowerOff = true;
-    public bool HomeLEDOn = true;
-    public long PowerOffInactivityMins = -1;
     public bool SwapAB = false;
     public bool SwapXY = false;
     public bool MinusToShare = false;
+    public bool HomeLEDOn = true;
+    public long PowerOffInactivityMins = 5;
     public bool UseFilteredMotion = true;
     public DebugType DebugType = DebugType.None;
     public Orientation DoNotRejoin = Orientation.None;
@@ -76,7 +75,6 @@ public class ControllerConfig : Config
         Array.Copy(config.GyroMouseSensitivity, GyroMouseSensitivity, GyroMouseSensitivity.Length);
         GyroStickReduction = config.GyroStickReduction;
         Array.Copy(config.GyroStickSensitivity, GyroStickSensitivity, GyroStickSensitivity.Length);
-        HomeLongPowerOff = config.HomeLongPowerOff;
         HomeLEDOn = config.HomeLEDOn;
         PowerOffInactivityMins = config.PowerOffInactivityMins;
         SwapAB = config.SwapAB;
@@ -118,7 +116,6 @@ public class ControllerConfig : Config
         TryUpdateSetting("GyroMouseSensitivity", ref GyroMouseSensitivity);
         TryUpdateSetting("GyroStickReduction", ref GyroStickReduction);
         TryUpdateSetting("GyroStickSensitivity", ref GyroStickSensitivity);
-        TryUpdateSetting("HomeLongPowerOff", ref HomeLongPowerOff);
         TryUpdateSetting("HomeLEDOn", ref HomeLEDOn);
         TryUpdateSetting("PowerOffInactivity", ref PowerOffInactivityMins);
         TryUpdateSetting("SwapAB", ref SwapAB);

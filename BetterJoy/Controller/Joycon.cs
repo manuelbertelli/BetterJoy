@@ -254,6 +254,7 @@ public class Joycon
     private volatile bool _pauseSendCommands;
     private volatile bool _sendCommandsPaused;
     private volatile bool _requestPowerOff;
+    private long _rumbleSuppressUntil;
     private volatile bool _requestSetLEDByPadID;
 
     public Joycon(
@@ -399,6 +400,14 @@ public class Joycon
             return;
         }
 
+        // Windows/ViGEm probes the motors right after the virtual device is
+        // created ("connect burst"); suppress it so connecting stays silent
+        // like on Steam. Real game rumble is unaffected after the first 2s.
+        if (Stopwatch.GetTimestamp() < _rumbleSuppressUntil)
+        {
+            return;
+        }
+
         DebugPrint("Rumble data Received: XInput", DebugType.Rumble);
         SetRumble(Config.LowFreq, Config.HighFreq, e.SmallMotor / 255f, e.LargeMotor / 255f);
 
@@ -411,6 +420,11 @@ public class Joycon
     public void Ds4_FeedbackReceived(DualShock4FeedbackReceivedEventArgs e)
     {
         if (!Config.EnableRumble)
+        {
+            return;
+        }
+
+        if (Stopwatch.GetTimestamp() < _rumbleSuppressUntil)
         {
             return;
         }
@@ -1432,22 +1446,16 @@ public class Joycon
     // Must be done by the main controller (in the case they are joined)
     private void DoThingsWithButtonsMainController()
     {
-        var powerOffButton = (int)(!IsJoycon || !IsLeft || IsJoined ? Button.Home : Button.Capture);
         var timestampNow = Stopwatch.GetTimestamp();
 
         if (!IsUSB)
         {
             bool powerOff = false;
 
-            if (Config.HomeLongPowerOff && _buttons[powerOffButton])
-            {
-                var powerOffPressedDurationMs = TimestampToMs(timestampNow - _buttonsDownTimestamp[powerOffButton]);
-                if (powerOffPressedDurationMs > 2000)
-                {
-                    powerOff = true;
-                }
-            }
-
+            // Auto power-off: after inactivity, send the controller the native
+            // shutdown command (subcommand 0x06, HCI state 0x00) — the same one
+            // the console sends. No gesture, no custom feedback: the LEDs go
+            // dark naturally because the controller actually powers off.
             if (Config.PowerOffInactivityMins > 0)
             {
                 var timeSinceActivityMs = TimestampToMs(timestampNow - _timestampActivity);
@@ -2369,6 +2377,10 @@ public class Joycon
         }
 
         _ctsCommunications ??= new();
+
+        // Suppress the rumble "connect burst" (Windows/ViGEm probing the motors
+        // right after the virtual device is created) for the first 2 seconds.
+        _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * (Stopwatch.Frequency / 1000);
 
         _receiveReportsThread = new Thread(
             () =>
