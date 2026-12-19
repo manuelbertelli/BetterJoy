@@ -82,6 +82,7 @@ public class Joycon
         AttachError,
         Errored,
         Dropped,
+        Paused,
         Attached,
         MotionDataOk
     }
@@ -185,7 +186,7 @@ public class Joycon
     public readonly bool IsUSB;
     private long _lastStickDoubleClick = -1;
 
-    public readonly ControllerSession Controller;
+    public ControllerSession Controller;
     public OutputControllerDualShock4 OutDs4 => Controller.OutDs4;
     public OutputControllerXbox360 OutXbox => Controller.OutXbox;
     private readonly Lock _updateInputLock = new();
@@ -329,7 +330,7 @@ public class Joycon
     public bool IsPrimaryGyro => !IsJoined || Config.GyroLeftHanded == IsLeft;
 
 
-    public bool IsDeviceReady => State > Status.Dropped;
+    public bool IsDeviceReady => State >= Status.Attached;
     public bool IsDeviceError => !IsDeviceReady && State != Status.NotAttached;
 
 
@@ -987,6 +988,21 @@ public class Joycon
         State = error ? Status.Errored : Status.Dropped;
     }
 
+    // Stop the transport's threads but keep the HID device open so it can be
+    // resumed later (ADR-004: switching between USB and Bluetooth).
+    public void Pause()
+    {
+        AbortCommunicationThreads(waitThreads: true);
+        State = Status.Paused;
+    }
+
+    // Restart the receive/send threads on the still-open device.
+    public void Resume()
+    {
+        State = Status.Attached;
+        Begin();
+    }
+
     private void AbortCommunicationThreads(bool waitThreads = true)
     {
         lock (_ctsCommunicationsLock)
@@ -1007,6 +1023,8 @@ public class Joycon
         {
             _receiveReportsThread?.Join();
             _sendCommandsThread?.Join();
+            _receiveReportsThread = null;
+            _sendCommandsThread = null;
 
             // Allow reads on the device again
             if (_device.IsValid)
