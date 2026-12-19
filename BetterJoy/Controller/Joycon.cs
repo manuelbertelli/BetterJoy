@@ -1476,6 +1476,15 @@ public class Joycon
                 }
             }
 
+            // Holding Home long is just another trigger for the same shutdown
+            // sequence (the LED chain runs inside Shutdown()).
+            if (!powerOff &&
+                _buttons[(int)Button.Home] &&
+                TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
+            {
+                powerOff = true;
+            }
+
             if (powerOff)
             {
                 if (IsJoined)
