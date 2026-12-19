@@ -299,6 +299,10 @@ public class Joycon
 
         _AHRS = new MadgwickAHRS(0.005f, Config.AHRSBeta);
 
+        Controller = new ControllerSession();
+        Controller.OutXbox.FeedbackReceived += ReceiveRumble;
+        Controller.OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
+
         PadId = id;
         IsUSB = isUSB;
         Type = type;
@@ -306,10 +310,6 @@ public class Joycon
         Path = path;
         _CommandLength = isUSB ? 64 : 49;
         _MixedComsLength = Math.Max(ReportLength, _CommandLength);
-
-        Controller = new ControllerSession();
-        Controller.OutXbox.FeedbackReceived += ReceiveRumble;
-        Controller.OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
 
         TimestampCreation = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
     }
