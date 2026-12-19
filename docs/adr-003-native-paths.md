@@ -1,46 +1,46 @@
-# ADR-003 — Princípio: caminho nativo documentado, sem compensações
+# ADR-003 — Principle: documented native path, without compensations
 
-**Status:** aceito (2026-12-19, proposto pelo usuário e validado 4× no projeto)
+**Status:** accepted (2026-12-19, proposed by the user and validated 4× in the project)
 
-## Contexto
+## Context
 
-O código herdado do BetterJoy (v7.1 e forks) carrega camadas de compensação
-sobre acessos incorretos ao protocolo do controle: retries, keepalives,
-timers, e decodificações erradas. Cada "bug" que resolvemos até aqui seguiu o
-mesmo padrão: **a correção foi remover a compensação e usar o caminho nativo
-documentado**, não empilhar mais código.
+Legacy code inherited from BetterJoy (v7.1 and forks) carries layers of compensation
+over incorrect accesses to the controller protocol: retries, keepalives,
+timers, and wrong decodings. Every "bug" we have fixed so far followed the
+same pattern: **the fix was to remove the compensation and use the documented
+native path**, not to stack more code.
 
-Exemplos no projeto:
+Examples in the project:
 
-| Sintoma | Causa raiz | Correção |
+| Symptom | Root cause | Fix |
 |---|---|---|
-| MAC falhava na 1ª conexão (exigia reset HCI + re-enumeração) | Usava o comando USB 0x01, que o controle responde de forma inconsistente | Subcomando 0x02 (device info), como no hid-nintendo — 3/3 conexões na 1ª tentativa |
-| Stick direito com faixas impossíveis (máx < mín) | Parser com rotação mod-9 + ordem de campos errada | Decodificação correta por slot (dekuNukem) — erro ≤4% vs físico |
-| LED do Home apagado/pulsante | Formato pulsante que expira (intensidade 6%, 15 ciclos) + keepalive de 1,25s para compensar | Formato permanente 100% (um comando, não expira) |
-| LED não acendia sem keepalive | Envio durante o attach (controle ainda inicializando) | Envio **no evento Ready** (1ª iteração da thread de envio), uma única vez |
+| MAC failed on the 1st connection (required HCI reset + re-enumeration) | Used USB command 0x01, which the controller answers inconsistently | Subcommand 0x02 (device info), as in hid-nintendo — 3/3 connections on the 1st attempt |
+| Right stick with impossible ranges (max < min) | Parser with mod-9 rotation + wrong field order | Correct per-slot decoding (dekuNukem) — error ≤4% vs. physical |
+| Home LED off/pulsing | Pulsing format that expires (6% intensity, 15 cycles) + 1.25s keepalive to compensate | Permanent 100% format (one command, does not expire) |
+| LED did not light without keepalive | Sent during attach (controller still initializing) | Sent **on the Ready event** (1st iteration of the send thread), only once |
 
-## Decisão (regra de projeto)
+## Decision (project rule)
 
-1. **Usar o caminho nativo documentado** (hid-nintendo, dekuNukem, notas de
-   protocolo) como fonte primária — não o código legado.
-2. **Comandos em transições/eventos, não em timers/retries**: um comando por
-   mudança de estado (conectar, desconectar, config mudou). Se um comando for
-   engolido, o problema é o *momento*, não a *repetição*.
-3. **Ao encontrar uma compensação** (retry, keepalive, delay mágico, fallback
-   obscuro): investigar a causa raiz e removê-la; só manter a compensação se
-   houver evidência (log/hardware) de que o controle exige.
-4. **Nada de "parâmetros inventados"**: valores do controle são lidos dele
-   (SPI); ganhos de adaptação (ex.: RumbleStrength) precisam ser explícitos,
-   configuráveis e documentados como adaptação, nunca apresentados como
-   nativos.
-5. Antes de aceitar uma correção: perguntar "estou corrigindo o bug ou
-   compensando uma implementação errada?" — se for o segundo, substituir a
-   implementação.
+1. **Use the documented native path** (hid-nintendo, dekuNukem, protocol
+   notes) as the primary source — not the legacy code.
+2. **Commands on transitions/events, not on timers/retries**: one command per
+   state change (connect, disconnect, config changed). If a command is
+   swallowed, the problem is the *timing*, not the *repetition*.
+3. **When encountering a compensation** (retry, keepalive, magic delay, obscure
+   fallback): investigate the root cause and remove it; keep the compensation only if
+   there is evidence (log/hardware) that the controller requires it.
+4. **No "invented parameters"**: controller values are read from the controller
+   itself (SPI); adaptation gains (e.g., RumbleStrength) must be explicit,
+   configurable, and documented as adaptation, never presented as
+   native.
+5. Before accepting a fix: ask "am I fixing the bug or
+   compensating for a wrong implementation?" — if it is the latter, replace the
+   implementation.
 
-## Consequências
+## Consequences
 
-- Revisar o código herdado sob essa ótica (ex.: caminhos de rumble, report
-  mode, HCI reset em BT — onde o reset desliga o controle, sintoma da issue
-  #18 do fork).
-- Cada remoção de compensação deve ser validada com hardware real antes de
-  commitar.
+- Review the legacy code from this angle (e.g., rumble paths, report
+  mode, HCI reset over BT — where the reset turns the controller off, a symptom of the fork's
+  issue #18).
+- Each removal of a compensation must be validated on real hardware before
+  committing.

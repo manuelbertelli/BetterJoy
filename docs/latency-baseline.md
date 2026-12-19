@@ -1,92 +1,92 @@
-# Baseline de latência e validação de calibração (hardware real)
+# Latency baseline and calibration validation (real hardware)
 
-Medições com o Pro Controller do usuário (USB, firmware oficial), build local
-do fork com as correções de Fase 3/4. Ambiente limpo (Steam/RetroArch
-fechados). Log de debug: `BetterJoy.dll.config` com `DebugType=All`.
+Measurements with the user's Pro Controller (USB, official firmware), local
+build of the fork with the Phase 3/4 fixes. Clean environment (Steam/RetroArch
+closed). Debug log: `BetterJoy.dll.config` with `DebugType=All`.
 
-## 1. Latência do pipeline (Fase 2/5)
+## 1. Pipeline latency (Phase 2/5)
 
-Instrumentação: timestamp no início de `ProcessInputReport` (pós-leitura HID)
-até o fim de `UpdateInput` (pós-submissão ao ViGEmBus), agregado a cada 5s.
+Instrumentation: timestamp at the start of `ProcessInputReport` (after HID read)
+to the end of `UpdateInput` (after submission to ViGEmBus), aggregated every 5s.
 
-| Métrica | Valor medido |
+| Metric | Measured value |
 |---|---|
-| Média | **0,01–0,02 ms** |
+| Average | **0,01–0,02 ms** |
 | p95 | **0,02 ms** |
-| Máx | 0,2 ms |
-| Amostras por janela | ~350 (≈70 Hz) |
-| Report gaps (>2,5× média) | raros, 39–40 ms vs média 14 ms |
+| Max | 0,2 ms |
+| Samples per window | ~350 (≈70 Hz) |
+| Report gaps (>2,5× average) | rare, 39–40 ms vs average 14 ms |
 
-**Conclusão:** a latência adicionada pelo app é sub-milissegundo (meta: ≤15 ms
-p95 — folga de ~750×). O custo dominante é a taxa de report do controle
-(≈66 Hz BT / 60–120 Hz USB), igual para o Steam. A base LTS do fork
-(submissão imediata por report + diff de estado + `AutoSubmitReport=false`)
-já implementava o pipeline enxuto; nossa contribuição foi medir e provar.
+**Conclusion:** the latency added by the app is sub-millisecond (target: ≤15 ms
+p95 — ~750× headroom). The dominant cost is the controller's report rate
+(≈66 Hz BT / 60–120 Hz USB), the same for Steam. The fork's LTS base
+(immediate submission per report + state diff + `AutoSubmitReport=false`)
+already implemented the lean pipeline; our contribution was to measure and prove it.
 
-## 2. Validação da calibração dos sticks (Fase 4)
+## 2. Stick calibration validation (Phase 4)
 
-Bytes crus lidos da SPI do controle (calibração de fábrica, user cal vazia
+Raw bytes read from the controller SPI (factory calibration, empty user cal
 = `FF...`):
 
 ```
 Factory stick cal raw: F4 85 64 95 D7 78 57 56 64 CE 17 7E F0 95 63 E6 C5 5C
 ```
 
-Decodificação manual (referência dekuNukem `spi_flash_notes.md`) **bate 100%**
-com o parser corrigido:
+Manual decoding (dekuNukem reference `spi_flash_notes.md`) **matches 100%**
+with the corrected parser:
 
-| Slot | Campos (offsets do centro) |
+| Slot | Fields (center offsets) |
 |---|---|
-| Esquerdo | XMax=1524, YMax=1608, XCenter=1941, YCenter=1933, XMin=1623, YMin=1605 |
-| Direito | XCenter=1998, YCenter=2017, XMin=1520, YMin=1593, XMax=1510, YMax=1484 |
+| Left | XMax=1524, YMax=1608, XCenter=1941, YCenter=1933, XMin=1623, YMin=1605 |
+| Right | XCenter=1998, YCenter=2017, XMin=1520, YMin=1593, XMax=1510, YMax=1484 |
 
-Faixas absolutas previstas vs medidas (deflexão manual completa, 2606 amostras):
+Predicted vs measured absolute ranges (full manual deflection, 2606 samples):
 
-| Eixo | Mín. medido | Mín. previsto | Máx. medido | Máx. previsto | Erro |
+| Axis | Measured min. | Predicted min. | Measured max. | Predicted max. | Error |
 |---|---|---|---|---|---|
 | L-X | 289 | 318 | 3499 | 3465 | ~1% |
 | L-Y | 208 | 328 | 3693 | 3541 | ~4% |
 | R-X | 548 | 478 | 3526 | 3508 | ~2% |
 | R-Y | 367 | 424 | 3564 | 3501 | ~2% |
 
-Centro em repouso: L=(1850,1929), R=(1994,1989) vs centro de fábrica
-L=(1941,1933), R=(1998,2017) — desvio ≤91 raw (≈2% da faixa), dentro do
-deadzone de 15%.
+Center at rest: L=(1850,1929), R=(1994,1989) vs factory center
+L=(1941,1933), R=(1998,2017) — deviation ≤91 raw (≈2% of the range), within
+the 15% deadzone.
 
-**Conclusão:** o parser anterior do stick direito (rotação mod-9 + ordem de
-campos errada) produzia faixas fisicamente impossíveis (máx < mín) — causa
-direta do "stick travado de um lado". O parser corrigido reproduz a física
-real do controle com erro ≤4% (diferença esperada: o limite mecânico vai
-além do ponto calibrado de fábrica).
+**Conclusion:** the previous parser for the right stick (mod-9 rotation + wrong
+field order) produced physically impossible ranges (max < min) — a direct cause
+of the "stick stuck to one side". The corrected parser reproduces the controller's
+real physics with error ≤4% (expected difference: the mechanical limit goes
+beyond the factory-calibrated point).
 
-## 3. Reconexão (Fase 3)
+## 3. Reconnection (Phase 3)
 
-- Attach completo **na 1ª tentativa** após correção (handshake primeiro +
-  retry na 2ª handshake pós-baud): ~2s do connect ao Ready.
-- Proteção contra loop: após 3 falhas em 30s, o app para de tentar e espera a
-  próxima janela (evita ciclo infinito quando outro programa segura o
-  controle — reproduzido com o RetroArch aberto).
-- Soft-reconnect do fork funciona (1 ocorrência observada, recuperação limpa).
+- Full attach **on the 1st attempt** after the fix (handshake first +
+  retry on the 2nd post-baud handshake): ~2s from connect to Ready.
+- Loop protection: after 3 failures in 30s, the app stops trying and waits
+  for the next window (avoids an infinite cycle when another program holds the
+  controller — reproduced with RetroArch open).
+- The fork's soft-reconnect works (1 occurrence observed, clean recovery).
 
-## 4. Validação Bluetooth (release beta5)
+## 4. Bluetooth validation (beta5 release)
 
-Sessão BT completa (pareamento + connect + close), resumo via
+Full BT session (pairing + connect + close), summary via
 `scripts/analyze-log.ps1`:
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Attach na 1ª tentativa | ✔ (~2s até Ready) |
-| Falhas de attach / drops / soft-reconnects / loop pauses | **0 / 0 / 0 / 0** |
-| Erros | 0 |
-| Latência pipeline (BT, ~66 Hz) | avg 0,05 ms · p95 0,09 ms · máx 0,6 ms |
-| Report gaps (>2,5× média) | 1 (44 ms — jitter normal de BT) |
-| Calibração | mesmos valores do chip via BT ✔ |
-| LED off no close | ACK do controle confirmado (`Echo 38`) ✔ |
+| Attach on the 1st attempt | ✔ (~2s to Ready) |
+| Attach failures / drops / soft-reconnects / loop pauses | **0 / 0 / 0 / 0** |
+| Errors | 0 |
+| Pipeline latency (BT, ~66 Hz) | avg 0,05 ms · p95 0,09 ms · max 0,6 ms |
+| Report gaps (>2,5× average) | 1 (44 ms — normal BT jitter) |
+| Calibration | same values from the chip via BT ✔ |
+| LED off on close | controller ACK confirmed (`Echo 38`) ✔ |
 
-**Pendente:** ciclos de desligar/religar o controle (power off pelo Home →
-reconectar por botão) para fechar a validação do problema (B) em BT.
+**Pending:** controller power-off/power-on cycles (power off via Home →
+reconnect via button) to close the validation of problem (B) over BT.
 
-## 5. Pendências observadas
+## 5. Observed pending items
 
-- Ciclos de power off/on por Bluetooth (pendente de teste com o usuário).
-- Comparativo A/B com o Steam em jogo real (pendente).
+- Power off/on cycles over Bluetooth (pending test with the user).
+- A/B comparison with Steam in a real game (pending).

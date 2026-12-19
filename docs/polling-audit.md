@@ -1,38 +1,38 @@
-# Varredura de padrões de polling e spins (ADR-003)
+# Polling and spin pattern scan (ADR-003)
 
-Auditoria do código herdado em busca de polling desnecessário, spins e
-compensações — regra do `docs/adr-003-native-paths.md`. Estado em 2026-12-19.
+Audit of the legacy code for unnecessary polling, spins, and compensations —
+following the rule in `docs/adr-003-native-paths.md`. Status as of 2026-12-19.
 
-## Corrigidos
+## Fixed
 
-| Local | Antes | Depois |
+| Location | Before | After |
 |---|---|---|
-| `Joycon.SendCommands` (fila de rumble) | `Thread.Sleep(5)` — acordava **200×/s** por controle mesmo ocioso | `SemaphoreSlim` sinalizado em `SetRumble` (enqueue): acorda imediato com rumble novo (menos latência) e cai para 20 acordadas/s ocioso |
-| `JoyconManager` (4×), `Logger`, `UdpServer` | `while (!channel.Writer.TryWrite(x)) { }` — canais **ilimitados** nunca bloqueiam: loops mortos | `TryWrite` direto |
+| `Joycon.SendCommands` (rumble queue) | `Thread.Sleep(5)` — woke up **200×/s** per controller even when idle | `SemaphoreSlim` signaled in `SetRumble` (enqueue): wakes immediately with new rumble (less latency) and falls to 20 wake-ups/s when idle |
+| `JoyconManager` (4×), `Logger`, `UdpServer` | `while (!channel.Writer.TryWrite(x)) { }` — **unbounded** channels never block: dead loops | `TryWrite` directly |
 
-## Candidatos mapeados (não aplicados ainda)
+## Mapped candidates (not yet applied)
 
-1. **Watchdog de reconexão** (`ReceiveReports`): detecta "erro prolongado" por
-   polling do timer `timeSinceError` a cada iteração. O ideal seria reagir
-   diretamente aos eventos de erro de leitura/escrita (código de retorno < 0).
-   Mudança de maior risco — exige testes de reconexão em BT/USB.
-2. **Loop de pausa** da thread de envio: `Thread.Sleep(10)` enquanto pausada
-   (100/s durante pausas curtas). Poderia usar o mesmo sinal da fila; ganho
-   pequeno porque pausas são raras (pedidos de LED/power off).
-3. **`GetControllerIndex`**: `while(true)` sem teto — com 8+ controles
-   simultâneos pode atribuir PadId > 7 (o fork documenta limite de 8).
-   Hardening barato: limitar a busca a `NbControllersMax`.
-4. **UdpServer**: `GC.AllocateArray(byte, 100, pinned: true)` por pacote de
-   motion (apenas com clientes DSU conectados). Pool de buffers eliminaria as
-   alocações pinadas.
-5. **Logger**: aloca um objeto `LogEntry` por linha. Pool (ObjectPool já é
-   dependência do projeto) reduziria GC — baixa prioridade.
+1. **Reconnection watchdog** (`ReceiveReports`): detects a "prolonged error" by
+   polling the `timeSinceError` timer on every iteration. Ideally, it would react
+   directly to read/write error events (return code < 0). Higher-risk change —
+   requires reconnection tests over BT/USB.
+2. **Pause loop** in the send thread: `Thread.Sleep(10)` while paused
+   (100/s during short pauses). It could use the same queue signal; small gain
+   because pauses are rare (LED/power-off requests).
+3. **`GetControllerIndex`**: `while(true)` with no cap — with 8+ simultaneous
+   controllers it can assign PadId > 7 (the fork documents a limit of 8).
+   Cheap hardening: limit the search to `NbControllersMax`.
+4. **UdpServer**: `GC.AllocateArray(byte, 100, pinned: true)` per motion packet
+   (only with DSU clients connected). A buffer pool would eliminate the
+   pinned allocations.
+5. **Logger**: allocates one `LogEntry` object per line. Pooling (ObjectPool is
+   already a project dependency) would reduce GC — low priority.
 
-## Decisões de não-mudança (justificadas)
+## No-change decisions (justified)
 
-- `ReceiveReports` é um loop de leitura HID com `ReadTimeout(100ms)` — leitura
-  bloqueante por natureza, não é polling: volta assim que há dados.
-- `Thread.Sleep(250)` nos retries de handshake/GetMAC: backoff deliberado com
-  evidência de necessidade (o controle demora a assentar após a troca de baud).
-- Refresh de UI (bateria, status) é dirigido por eventos (`BatteryChanged`,
-  `ChargingChanged`) — sem timer.
+- `ReceiveReports` is an HID read loop with `ReadTimeout(100ms)` — a blocking
+  read by nature, not polling: it returns as soon as data is available.
+- `Thread.Sleep(250)` in the handshake/GetMAC retries: deliberate backoff with
+  evidence of necessity (the controller takes time to settle after the baud change).
+- UI refresh (battery, status) is event-driven (`BatteryChanged`,
+  `ChargingChanged`) — no timer.

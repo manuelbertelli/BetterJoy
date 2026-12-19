@@ -1,57 +1,57 @@
-# Triagem de issues do BetterJoy
+# BetterJoy issue triage
 
-Fontes: [Davidobot/BetterJoy](https://github.com/Davidobot/BetterJoy) (597
-issues abertas, última release oficial v7.1/2019) e
-[d3xMachina/BetterJoy](https://github.com/d3xMachina/BetterJoy) (fork LTS, 13
-issues abertas). Mapeamento para os 3 alvos do projeto.
+Sources: [Davidobot/BetterJoy](https://github.com/Davidobot/BetterJoy) (597
+open issues, last official release v7.1/2019) and
+[d3xMachina/BetterJoy](https://github.com/d3xMachina/BetterJoy) (LTS fork, 13
+open issues). Mapping to the project's 3 targets.
 
-## Problema 1 — Analógico assimétrico / calibração
+## Problem 1 — Asymmetric stick / calibration
 
-| Issue | Sintoma | Status no fork LTS |
+| Issue | Symptom | Status in the LTS fork |
 |---|---|---|
-| [#1063](https://github.com/Davidobot/BetterJoy/issues/1063) | Sticks não atingem o máximo no eixo positivo (X/Y) | Parcial: config de deadzone/range/anti-deadzone existe; validar faixa simétrica |
-| [#588](https://github.com/Davidobot/BetterJoy/issues/588) | Centro dos 2 sticks apontando para cima/direita | Verificar leitura de calibração de usuário/fábrica |
-| [#754](https://github.com/Davidobot/BetterJoy/issues/754) | Sem calibração fora do Cemu | Fork adicionou botão "Calibrate" — auditar cobertura |
-| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Fator de escala de stick configurável (StickScalingFactor) | Commit 461f5f8 do upstream **não** está na linha do fork — avaliar cherry-pick |
-| [#1062](https://github.com/Davidobot/BetterJoy/issues/1062) | Drift de stick | Deadzone configurável no fork |
+| [#1063](https://github.com/Davidobot/BetterJoy/issues/1063) | Sticks do not reach the maximum on the positive axis (X/Y) | Partial: deadzone/range/anti-deadzone config exists; validate symmetric range |
+| [#588](https://github.com/Davidobot/BetterJoy/issues/588) | Center of the 2 sticks pointing up/right | Check user/factory calibration reading |
+| [#754](https://github.com/Davidobot/BetterJoy/issues/754) | No calibration outside Cemu | Fork added a "Calibrate" button — audit coverage |
+| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Configurable stick scale factor (StickScalingFactor) | Upstream commit 461f5f8 **is not** in the fork's line — evaluate cherry-pick |
+| [#1062](https://github.com/Davidobot/BetterJoy/issues/1062) | Stick drift | Configurable deadzone in the fork |
 
-**Ação (Fase 4):** calibração de fábrica via SPI (subcomando 0x10) por stick,
-normalização centro→deadzone→faixa→escala simétrica, fallback por software.
+**Action (Phase 4):** factory calibration via SPI (subcommand 0x10) per stick,
+normalization center→deadzone→range→symmetric scale, software fallback.
 
-## Problema 2 — Loop desconecta/reconecta
+## Problem 2 — Disconnect/reconnect loop
 
-| Issue | Sintoma | Status no fork LTS |
+| Issue | Symptom | Status in the LTS fork |
 |---|---|---|
-| [#667](https://github.com/Davidobot/BetterJoy/issues/667) | "Pro controller connected → Dropped → Removed dropped controller" em loop | Fork diz ter corrigido "connection/disconnection issues" e adicionou "instantly connect/disconnect" — validar com hardware |
-| [#643](https://github.com/Davidobot/BetterJoy/issues/643) | Reconexão pós-desligamento não funciona (BT) | Validar handshake re-executável |
-| [#678](https://github.com/Davidobot/BetterJoy/issues/678)/[#358](https://github.com/Davidobot/BetterJoy/issues/358) | Controle não detectado | Fork usa hidapi hotplug + HidHide — validar |
-| [#900](https://github.com/Davidobot/BetterJoy/issues/900) | Desconexões quando o Steam também trata o controle | Conflito de "donos" — implementar detecção/aviso (Modelo C) |
+| [#667](https://github.com/Davidobot/BetterJoy/issues/667) | "Pro controller connected → Dropped → Removed dropped controller" in a loop | Fork claims to have fixed "connection/disconnection issues" and added "instantly connect/disconnect" — validate with hardware |
+| [#643](https://github.com/Davidobot/BetterJoy/issues/643) | Reconnection after power-off does not work (BT) | Validate re-executable handshake |
+| [#678](https://github.com/Davidobot/BetterJoy/issues/678)/[#358](https://github.com/Davidobot/BetterJoy/issues/358) | Controller not detected | Fork uses hidapi hotplug + HidHide — validate |
+| [#900](https://github.com/Davidobot/BetterJoy/issues/900) | Disconnections when Steam also handles the controller | Conflict of "owners" — implement detection/warning (Model C) |
 
-**Ação (Fase 3):** notificações de device (hotplug hidapi já presente no fork —
-auditar robustez), handshake idempotente, slot virtual estável, aviso de
-conflito com Steam.
+**Action (Phase 3):** device notifications (hidapi hotplug already present in the fork —
+audit robustness), idempotent handshake, stable virtual slot, warning of
+conflict with Steam.
 
-## Problema 3 — Input lag / engasgos
+## Problem 3 — Input lag / stutters
 
-| Issue | Sintoma | Status no fork LTS |
+| Issue | Symptom | Status in the LTS fork |
 |---|---|---|
-| [#427](https://github.com/Davidobot/BetterJoy/issues/427) | ≈2 s de lag | Provável conflito/thread morta — validar pós-correções |
-| [#900](https://github.com/Davidobot/BetterJoy/issues/900) | ≈300 ms + "gaps" (USB) | Idem |
-| [#761](https://github.com/Davidobot/BetterJoy/issues/761) | Bateria baixa spamma recentralização de mouse/Game Bar | Verificar se o fork trata; corrigir se não |
+| [#427](https://github.com/Davidobot/BetterJoy/issues/427) | ≈2 s of lag | Likely conflict/dead thread — validate after fixes |
+| [#900](https://github.com/Davidobot/BetterJoy/issues/900) | ≈300 ms + "gaps" (USB) | Same |
+| [#761](https://github.com/Davidobot/BetterJoy/issues/761) | Low battery spams mouse/Game Bar recentering | Check whether the fork handles it; fix if not |
 
-**Ação (Fase 5):** instrumentar pipeline (HID read → process → submit),
-submissão imediata por report, thread de prioridade alta, sem GC no hot path.
+**Action (Phase 5):** instrument the pipeline (HID read → process → submit),
+immediate submission per report, high-priority thread, no GC on the hot path.
 
-## Regressões que não podemos reintroduzir
+## Regressions we must not reintroduce
 
-| Issue | Sintoma | Nota |
+| Issue | Symptom | Note |
 |---|---|---|
-| [#944](https://github.com/Davidobot/BetterJoy/issues/944) | Crash com "Enable Rumble" desligado (Win11) | Fix do upstream em b671563 ("fix null exception when enableRumble setting to false") — **não** está na linha do fork; cherry-pick obrigatório |
-| [#943](https://github.com/Davidobot/BetterJoy/issues/943) | HIDGuardian quebra o Bluetooth do Windows | Fork já trocou HIDGuardian → HidHide; manter |
-| [#513](https://github.com/Davidobot/BetterJoy/issues/513) | Crash ao ler controle USB | Validar com hardware |
+| [#944](https://github.com/Davidobot/BetterJoy/issues/944) | Crash with "Enable Rumble" off (Win11) | Upstream fix in b671563 ("fix null exception when enableRumble setting to false") — **is not** in the fork's line; cherry-pick mandatory |
+| [#943](https://github.com/Davidobot/BetterJoy/issues/943) | HIDGuardian breaks Windows Bluetooth | Fork already switched HIDGuardian → HidHide; keep it |
+| [#513](https://github.com/Davidobot/BetterJoy/issues/513) | Crash when reading a USB controller | Validate with hardware |
 
-## Fora do escopo do primeiro milestone
+## Out of scope for the first milestone
 
-Suporte a controles de terceiros/knock-offs (#419, #646, #557), gyro→mouse
-(#198), novos controles (N64 já no fork via #1138 do upstream — avaliar
-cherry-pick junto com #1145), reescrever UI.
+Support for third-party/knock-off controllers (#419, #646, #557), gyro→mouse
+(#198), new controllers (N64 already in the fork via upstream #1138 — evaluate
+cherry-pick together with #1145), rewriting the UI.

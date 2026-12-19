@@ -1,43 +1,43 @@
-# Auditoria ranqueada — pós-rebase no upstream (2026-12-19)
+# Ranked audit — after rebase onto upstream (2026-12-19)
 
-Estado: `d3xMachina/master` @ 2a924fa (net11 + "read interrupt") + nossos
-commits rebased (v8.6.0). Varredura do caminho quente (read → map → submit),
-do logger e do servidor DSU, comparada com as referências canônicas
+Status: `d3xMachina/master` @ 2a924fa (net11 + "read interrupt") + our
+rebased commits (v8.6.0). Scan of the hot path (read → map → submit),
+the logger, and the DSU server, compared with the canonical references
 (hid-nintendo, dekuNukem, hidapi 0.16).
 
-## Já resolvido (com evidência)
+## Already resolved (with evidence)
 
-| Item | Evidência |
+| Item | Evidence |
 |---|---|
-| Leitura HID | `BlockingRead` (timeout −1) + `InterruptRead` (upstream): thread dorme até o report; shutdown interrompe a leitura na hora — zero polling |
-| Fila de rumble | sinal por evento (SemaphoreSlim) em vez de `Thread.Sleep(5)` — CPU ocioso ~0% |
-| Spins mortos | `while(!TryWrite)` removidos (canais ilimitados nunca bloqueiam) |
-| Pipeline input | 0,01–0,05 ms p95 medido em USB e BT |
-| LEDs / shutdown | rotina única `Shutdown()`, 3 gatilhos, ACKs encadeados |
-| Calibração | parser do chip validado ≤4% + 4 testes |
-| Prioridade de thread | removida (sem evidência de ganho) |
+| HID reading | `BlockingRead` (timeout −1) + `InterruptRead` (upstream): thread sleeps until the report; shutdown interrupts the read immediately — zero polling |
+| Rumble queue | per-event signal (SemaphoreSlim) instead of `Thread.Sleep(5)` — idle CPU ~0% |
+| Dead spins | `while(!TryWrite)` removed (unbounded channels never block) |
+| Input pipeline | 0.01–0.05 ms p95 measured on USB and BT |
+| LEDs / shutdown | single routine `Shutdown()`, 3 triggers, chained ACKs |
+| Calibration | chip parser validated ≤4% + 4 tests |
+| Thread priority | removed (no evidence of gain) |
 
-## Oportunidades restantes — ranqueadas (impacto × esforço × risco)
+## Remaining opportunities — ranked (impact × effort × risk)
 
-| # | Oportunidade | Impacto | Esforço | Risco | Observação |
+| # | Opportunity | Impact | Effort | Risk | Note |
 |---|---|---|---|---|---|
-| 1 | **Pool de buffers pinned do UdpServer** (`GC.AllocateArray(ReportSize, true)` por pacote — só com cliente DSU/gyro conectado) | médio **quando há DSU** (Cemu/gyro): tira uma alocação pinada por report a ~66 Hz | baixo–médio | baixo | buffer contínuo por server loop em vez de por pacote; rota quente não é afetada quando não há clientes |
-| 2 | **Watchdog de reconexão** — hoje checa `timeSinceError` a cada volta; poderia reagir direto ao `ReceiveError` | baixo (só em erro) | médio | médio | mexe em reconexão USB/BT — exige revalidar os ciclos; ganho real pequeno |
-| 3 | **Loop de pausa** da thread de envio: `Thread.Sleep(10)` enquanto pausada (usar o mesmo sinal do semáforo) | baixo | baixo | baixo | pausas são raras (LED/power-off) |
-| 4 | **`GetControllerIndex`** — `while(true)` sem teto; com 8+ controles pode dar `PadId` > 7 | muito baixo (não ocorre no uso) | baixo | baixo–médio | mexe na heurística de pareamento de JoyCons |
-| 5 | **Logger** — `new LogEntry` por linha (canal + escritor assíncrono) | muito baixo (1 alloc por linha Info; debug suprimido em produção) | baixo | baixo | ObjectPool já é dependência |
-| 6 | **`UdpControllerReport`** alocado por report quando há cliente DSU | baixo–médio | médio | médio | mesmo caminho do item 1 |
+| 1 | **UdpServer pinned buffer pool** (`GC.AllocateArray(ReportSize, true)` per packet — only with a DSU/gyro client connected) | medium **when DSU is in use** (Cemu/gyro): removes one pinned allocation per report at ~66 Hz | low–medium | low | contiguous buffer per server loop instead of per packet; the hot path is unaffected when there are no clients |
+| 2 | **Reconnection watchdog** — today it checks `timeSinceError` on every iteration; it could react directly to `ReceiveError` | low (only on error) | medium | medium | touches USB/BT reconnection — requires revalidating the cycles; real gain is small |
+| 3 | **Send thread pause loop**: `Thread.Sleep(10)` while paused (use the same semaphore signal) | low | low | low | pauses are rare (LED/power-off) |
+| 4 | **`GetControllerIndex`** — `while(true)` with no cap; with 8+ controllers it can yield `PadId` > 7 | very low (does not occur in use) | low | low–medium | touches the JoyCon pairing heuristic |
+| 5 | **Logger** — `new LogEntry` per line (channel + async writer) | very low (1 alloc per Info line; debug suppressed in production) | low | low | ObjectPool is already a dependency |
+| 6 | **`UdpControllerReport`** allocated per report when a DSU client is connected | low–medium | medium | medium | same path as item 1 |
 
-## Conclusão
+## Conclusion
 
-O caminho de input não aloca, não dorme e não faz polling — os únicos
-candidatos custam apenas com cliente DSU conectado (gyro) ou em caminho de
-erro. **Nenhum justifica atrasar a publicação da 8.6.0.** Se quiser um ganho
-mensurável além disso, o próximo passo é perfil de CPU sob carga
-(`dotnet-trace`), que ainda não foi medido.
+The input path does not allocate, does not sleep, and does not poll — the only
+candidates incur cost only with a DSU client connected (gyro) or on an error
+path. **None justifies delaying the 8.6.0 release.** If a measurable gain beyond
+that is wanted, the next step is a CPU profile under load (`dotnet-trace`),
+which has not been measured yet.
 
-## Atualizações pendentes nos docs
+## Pending updates in the docs
 
-- README: requisito virou **.NET 11 Desktop Runtime** (upstream subiu de
-  net10 → net11 no rebase).
-- Release notes 8.6.0: mencionar a base rebased (net11 + read interrupt).
+- README: the requirement became **.NET 11 Desktop Runtime** (upstream moved from
+  net10 → net11 in the rebase).
+- Release notes 8.6.0: mention the rebased base (net11 + read interrupt).

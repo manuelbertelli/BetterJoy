@@ -1,68 +1,68 @@
-# Modelos de acesso HID: exclusivo vs compartilhado vs híbrido
+# HID access models: exclusive vs shared vs hybrid
 
-Decisão de design sobre como o mapper acessa o controle físico (HID) no
-Windows. Contexto: o Pro Controller/Joy-Cons são dispositivos HID; no Windows,
-o Raw Input abre coleções HID de entrada em modo exclusivo por padrão, e um
-`CreateFile` sem flags de share impede outros processos de abrir o mesmo
+Design decision on how the mapper accesses the physical controller (HID) on
+Windows. Context: the Pro Controller/Joy-Cons are HID devices; on Windows,
+Raw Input opens HID input collections in exclusive mode by default, and a
+`CreateFile` without share flags prevents other processes from opening the same
 device.
 
-## Modelo A — Exclusivo estrito (handle sem share)
+## Model A — Strict exclusive (handle without share)
 
-Um único processo "dona" do dispositivo; os demais recebem
+A single process "owns" the device; all others receive
 `ERROR_ACCESS_DENIED`.
 
-| Vantagens | Desvantagens |
+| Advantages | Drawbacks |
 |---|---|
-| Sem double input (na teoria) | **Frágil:** quem abrir primeiro ganha; a ordem de abertura decide quem funciona |
-| | Na reconexão, o Windows pode entregar o novo device node a outro processo antes do mapper → loop "Dropped" ([#667](https://github.com/Davidobot/BetterJoy/issues/667), [#643](https://github.com/Davidobot/BetterJoy/issues/643)) |
-| | Com o Steam segurando o device, o mapper nem conecta ([#900](https://github.com/Davidobot/BetterJoy/issues/900)) |
+| No double input (in theory) | **Fragile:** whoever opens first wins; the open order decides who works |
+| | On reconnection, Windows may hand the new device node to another process before the mapper → "Dropped" loop ([#667](https://github.com/Davidobot/BetterJoy/issues/667), [#643](https://github.com/Davidobot/BetterJoy/issues/643)) |
+| | With Steam holding the device, the mapper does not even connect ([#900](https://github.com/Davidobot/BetterJoy/issues/900)) |
 
-## Modelo B — Compartilhado total (sem exclusividade)
+## Model B — Fully shared (no exclusivity)
 
-Todo processo lê o HID raw; o mapper expõe também o XInput virtual.
+Every process reads the raw HID; the mapper also exposes virtual XInput.
 
-| Vantagens | Desvantagens |
+| Advantages | Drawbacks |
 |---|---|
-| Nunca falha na abertura | **Double input:** o jogo vê o controle raw (DirectInput) + o virtual (XInput) e pode somar/duplicar entradas |
-| Zero driver extra (simplicidade máxima) | O jogo lê valores **sem a nossa calibração** → o stick assimétrico volta mesmo com o mapper perfeito |
-| | Concorrência de reads entre processos → jitter; outro processo abrindo exclusivo pode derrubar nossas leituras no meio da sessão |
+| Never fails to open | **Double input:** the game sees the raw controller (DirectInput) + the virtual one (XInput) and can sum/duplicate inputs |
+| Zero extra driver (maximum simplicity) | The game reads values **without our calibration** → the asymmetric stick returns even with a perfect mapper |
+| | Concurrent reads between processes → jitter; another process opening exclusively can break our reads mid-session |
 
-## Modelo C — Exclusividade por visibilidade (híbrido) ← ESCOLHIDO
+## Model C — Exclusivity through visibility (hybrid) ← CHOSEN
 
-O mapper abre o handle em **modo compartilhado** (cooperativo — nunca disputa
-`EBUSY`), e um **driver de filtro** (HidHide hoje; HIDGuardian antes) esconde o
-dispositivo físico de todos os processos **exceto** o mapper. O jogo enxerga
-apenas o XInput virtual.
+The mapper opens the handle in **shared mode** (cooperative — never contends
+for `EBUSY`), and a **filter driver** (HidHide today; HIDGuardian before) hides the
+physical device from all processes **except** the mapper. The game sees
+only the virtual XInput.
 
-| Vantagens | Desvantagens |
+| Advantages | Drawbacks |
 |---|---|
-| Robusto na reconexão (o filtro sobrevive à re-enumeração; o mapper só reabre o novo node) | Requer instalar driver de filtro em kernel (admin/UAC) |
-| Sem double input: visibilidade exclusiva no nível do driver | Requer whitelist do nosso executável no HidHide |
-| Uma única fonte de calibração (a nossa) | Se dois "donos" existirem (mapper + Steam), um fica invisível — exige detecção/aviso |
+| Robust on reconnection (the filter survives re-enumeration; the mapper only reopens the new node) | Requires installing a kernel filter driver (admin/UAC) |
+| No double input: exclusive visibility at driver level | Requires whitelisting our executable in HidHide |
+| A single calibration source (ours) | If two "owners" exist (mapper + Steam), one becomes invisible — requires detection/warning |
 
-## O que o Steam faz (e a dor que passou)
+## What Steam does (and the pain it went through)
 
-O Steam usa o Modelo C: o client reivindica o dispositivo no nível do driver,
-jogos veem só o virtual, e a calibração é aplicada pelo Steam. A dor
-documentada do caminho até lá: freeze/crash do client em reconexão BT
+Steam uses Model C: the client claims the device at the driver level,
+games see only the virtual one, and calibration is applied by Steam. The documented
+pain on the path there: client freeze/crash on BT reconnection
 ([Steam Community](https://steamcommunity.com/app/353370/discussions/2/1815422173049294380/))
-e calibração bagunçada em Switch BT
+and messed-up calibration on Switch BT
 ([bazzite#3442](https://github.com/ublue-os/bazzite/issues/3442)).
-Ou seja: nem o Steam confia em open exclusivo cru — a exclusividade dele é de
-**visibilidade**, com investimento pesado em sessão/reconexão.
+In other words, even Steam does not rely on a raw exclusive open — its exclusivity is one of
+**visibility**, with heavy investment in session/reconnection.
 
-## Decisão
+## Decision
 
-**Modelo C.** "Não exclusivo" apenas no handle (para nunca morrer em `EBUSY`
-ou ordem de abertura); exclusivo na visibilidade (HidHide), onde a
-exclusividade realmente paga. Quando o Steam estiver configurado para tratar o
-controle Switch, detectamos e orientamos (desligar a config de Switch no Steam
-ou usar HidHide) — nunca disputamos o dispositivo.
+**Model C.** "Non-exclusive" only at the handle (so it never dies on `EBUSY`
+or open order); exclusive in visibility (HidHide), where exclusivity really pays
+off. When Steam is configured to handle the Switch
+controller, we detect and advise (turn off the Switch config in Steam
+or use HidHide) — we never contend for the device.
 
-## Notas operacionais
+## Operational notes
 
-- HIDGuardian está morto e o driver antigo está presente (STOPPED) nesta
-  máquina — remover/recomendar remoção.
-- HidHide instalado (1.5.230); ViGEmBus instalado (1.22.0, EOL mas funcional).
-- A migração futura de ViGEmBus → VirtualPad (Nefarius, pre-release) será
-  isolada atrás de uma interface `IVirtualController`.
+- HIDGuardian is dead and the old driver is present (STOPPED) on this
+  machine — remove/recommend removal.
+- HidHide installed (1.5.230); ViGEmBus installed (1.22.0, EOL but functional).
+- The future migration from ViGEmBus → VirtualPad (Nefarius, pre-release) will be
+  isolated behind an `IVirtualController` interface.
