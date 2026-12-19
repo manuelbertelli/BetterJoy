@@ -897,13 +897,23 @@ public class Joycon
         _receiveReportsThread?.Join(timeoutMs);
     }
 
+    // Low-battery notifications are one per episode: a Critical <-> Low flicker
+    // used to re-notify on every level change (issue #761/#973 reports).
+    private bool _lowBatteryNotified;
+
     private void BatteryChanged()
     {
         // battery changed level
         _form.SetBatteryColor(this, Battery);
 
-        if (!IsUSB && !Charging && Battery <= BatteryLevel.Critical)
+        if (IsUSB || Charging || Battery > BatteryLevel.Low)
         {
+            _lowBatteryNotified = false;
+        }
+
+        if (!IsUSB && !Charging && Battery <= BatteryLevel.Critical && !_lowBatteryNotified)
+        {
+            _lowBatteryNotified = true;
             var msg = $"Controller {PadId} ({GetControllerName()}) - low battery notification!";
             _form.Tooltip(msg);
         }
