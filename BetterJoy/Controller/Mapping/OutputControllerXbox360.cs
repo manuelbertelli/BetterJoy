@@ -70,7 +70,7 @@ public struct OutputControllerXbox360InputState
     }
 }
 
-public class OutputControllerXbox360
+public class OutputControllerXbox360 : IVirtualController<OutputControllerXbox360InputState>
 {
     public delegate void Xbox360FeedbackReceivedEventHandler(Xbox360FeedbackReceivedEventArgs e);
 

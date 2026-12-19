@@ -78,7 +78,7 @@ public struct OutputControllerDualShock4InputState
     }
 }
 
-public class OutputControllerDualShock4
+public class OutputControllerDualShock4 : IVirtualController<OutputControllerDualShock4InputState>
 {
     public delegate void DualShock4FeedbackReceivedEventHandler(DualShock4FeedbackReceivedEventArgs e);
 
