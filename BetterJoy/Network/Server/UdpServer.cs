@@ -774,7 +774,8 @@ public class UdpServer
 
         var pendingReport = new PendingReport(report);
 
-        while (!_channelSendData.Writer.TryWrite(pendingReport) && _hasClients) { }
+        // Unbounded channel: TryWrite always succeeds.
+        _channelSendData.Writer.TryWrite(pendingReport);
     }
 
     private class ClientRequestTimes

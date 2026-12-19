@@ -202,6 +202,7 @@ public class Joycon
     private Thread? _sendCommandsThread;
 
     private readonly RumbleQueue _rumbles;
+    private readonly SemaphoreSlim _rumbleSignal = new(0, 1); // event-driven rumble pump
 
     public readonly string SerialNumber;
 
@@ -1732,7 +1733,9 @@ public class Joycon
                 IgnoreRumbleInSubcommands();
             }
 
-            Thread.Sleep(5);
+            // Event-driven wait: rumble enqueues wake this immediately; when
+            // idle, wake at most 20x/s instead of the previous 200x/s poll.
+            _rumbleSignal.Wait(50, token);
         }
     }
 
@@ -2528,6 +2531,12 @@ public class Joycon
         // so the default keeps the experience closer to Steam/native.
         float strength = Config.RumbleStrength;
         _rumbles.Enqueue(lowFreq, highFreq, lowAmplitude * strength, highAmplitude * strength);
+
+        // Wake the send thread immediately instead of waiting for its next poll.
+        if (_rumbleSignal.CurrentCount == 0)
+        {
+            _rumbleSignal.Release();
+        }
     }
 
     private int Subcommand(SubCommandOperation sc, ReadOnlySpan<byte> bufParameters, bool print = true)

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
@@ -102,8 +102,8 @@
 
 		<Error Condition="!Exists('$(PublishDir)')" Text="PublishDir '$(PublishDir)' does not exist!" />
 
-		<!-- Create the ZIP file using PowerShell (Windows) or zip (non-Windows) -->
-		<Exec Condition="'$(OS)' == 'Windows_NT'" Command="powershell -NoProfile -Command &quot;Get-ChildItem -Path '$(PublishDir)' -Exclude '$(MSBuildProjectName).pdb', '$(ZipFileName)' | Compress-Archive -DestinationPath '$(PublishDir)$(ZipFileName)' -Force&quot;" />
+		<!-- Create the ZIP file with bsdtar (built into Windows 10+) or zip. -->
+		<Exec Condition="'$(OS)' == 'Windows_NT'" Command="tar -a -c -f &quot;$(PublishDir)$(ZipFileName)&quot; -C &quot;$(PublishDir)&quot; --exclude=$(MSBuildProjectName).pdb --exclude=$(ZipFileName) ." />
 		<Exec Condition="'$(OS)' != 'Windows_NT'" Command="zip -r '$(PublishDir)$(ZipFileName)' '$(PublishDir)' -x '$(MSBuildProjectName).pdb' '$(ZipFileName)'" />
 
 		<Message Text="Zipped publish output to $(PublishDir)$(ZipFileName)" Importance="high" />

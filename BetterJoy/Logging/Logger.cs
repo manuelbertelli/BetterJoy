@@ -87,7 +87,8 @@ public sealed class Logger : ILogger
     {
         var log = new LogEntry(Message: message, Level: level);
 
-        while (!_logChannel.Writer.TryWrite(log)) { }
+        // Unbounded channel: TryWrite always succeeds.
+        _logChannel.Writer.TryWrite(log);
     }
 
     private void Close()

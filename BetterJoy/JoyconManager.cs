@@ -171,7 +171,8 @@ public class JoyconManager
 
         var job = new DeviceNotification(notification, e.DeviceInfo);
 
-        while (!_channelDeviceNotifications.Writer.TryWrite(job)) { }
+        // Unbounded channel: TryWrite always succeeds.
+        _channelDeviceNotifications.Writer.TryWrite(job);
     }
 
     private async Task ProcessDevicesNotifications(CancellationToken token)
@@ -521,10 +522,9 @@ public class JoyconManager
 
     private void ReconnectVirtualController(Joycon controller)
     {
-        var writer = _channelDeviceNotifications.Writer;
         var identifier = new ControllerIdentifier(controller);
         var notification = new DeviceNotification(DeviceNotification.Type.VirtualControllerErrored, identifier);
-        while (!writer.TryWrite(notification)) { }
+        _channelDeviceNotifications.Writer.TryWrite(notification);
     }
 
     private void OnControllerStateChanged(object? sender, Joycon.StateChangedEventArgs e)
@@ -554,18 +554,16 @@ public class JoyconManager
 
     private void ReconnectController(Joycon controller)
     {
-        var writer = _channelDeviceNotifications.Writer;
         var identifier = new ControllerIdentifier(controller);
         var notification = new DeviceNotification(DeviceNotification.Type.Errored, identifier);
-        while (!writer.TryWrite(notification)) { }
+        _channelDeviceNotifications.Writer.TryWrite(notification);
     }
 
     private void DisconnectController(Joycon controller)
     {
-        var writer = _channelDeviceNotifications.Writer;
         var identifier = new ControllerIdentifier(controller);
         var notification = new DeviceNotification(DeviceNotification.Type.ForceDisconnected, identifier);
-        while (!writer.TryWrite(notification)) { }
+        _channelDeviceNotifications.Writer.TryWrite(notification);
     }
 
     private int GetControllerIndex(Joycon.ControllerType type)
