@@ -13,7 +13,7 @@ range) — a mesma abordagem do Steam Input — sem recalibrações artificiais.
 
 | Área | Problema | Correção |
 |---|---|---|
-| Attach USB | Falhava na 1ª conexão (ACKs perdidos entre reports antigos; ordem de init errada) | Handshake primeiro (0x80 0x02) + retry com delay na 2ª handshake pós-baud + retry local no GetMAC + deadline real (1s) em vez de 10 tentativas fixas |
+| Attach USB | Falhava na 1ª conexão (ACKs perdidos entre reports antigos; ordem de init e leitura de MAC erradas) | Handshake primeiro (0x80 0x02) + retry com delay na 2ª handshake pós-baud + **MAC via subcomando 0x02 (device info, como no hid-nintendo)** + deadline real (1s) em vez de 10 tentativas fixas |
 | Reconexão | Loop infinito connect→drop quando outro app segura o controle (ex.: RetroArch) | Proteção: 3 falhas em 30s pausam as tentativas até a próxima janela |
 | Stick direito | Faixas de calibração impossíveis (máx < mín) por parser rotacionado/errado | Decodificação correta dos 9 bytes por slot conforme o layout documentado do chip (esquerda: máx/máx/centro/centro/mín/mín; direita: centro/centro/mín/mín/máx/máx) + deadzone do stick direito usando o próprio stick |
 | LED do Home | Pulsava fraco (intensidade 6%, 15 ciclos) | LED **fixo a 100%** (como nativo/Steam) |
@@ -75,8 +75,9 @@ v8.5.0a e o ViGEmClient vem do histórico do fork ViGEm.NET (hashes em
 
 ## Pendências conhecidas
 
-- GetMAC (0x01) falha esporadicamente na 1ª sessão USB — o reset automático
-  recupera na 2ª; investigar a máquina de estados do controle.
+- **Cemu/gyro:** o MAC do controle passou a ser o canônico (igual ao kernel
+  Linux, `1E:32:BE:09:55:D0` no controle de teste) — se o Cemu estava pareado
+  com o MAC antigo (invertido), basta selecionar o controle de novo.
 - Validação em **Bluetooth** ainda pendente.
 - Comparativo A/B com o Steam em jogo real pendente.
 
