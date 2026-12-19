@@ -1064,47 +1064,26 @@ public class Joycon
         }
     }
 
-    // Steam-style: keep the virtual pad plugged when the physical controller
-    // drops — neutralized and with the old feedback handlers detached — so the
-    // same output object can be reused when the controller comes back.
-    public void ParkViGEm()
-    {
-        OutXbox.FeedbackReceived -= ReceiveRumble;
-        OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
-
-        OutXbox.UpdateInput(default);
-        // DS4 sticks are unsigned (centre 128): `default` would pin them to
-        // 0 = full up-left. Use the real neutral state.
-        OutDs4.UpdateInput(OutputControllerDualShock4InputState.Neutral);
-    }
-
-    // Take over the already-plugged outputs of a previous connection of the
-    // same controller (identity = MAC): the fresh pair created by this
-    // instance is unused (never connected) and is discarded.
-    public void AdoptOutputs(OutputControllerXbox360 xbox, OutputControllerDualShock4 ds4)
-    {
-        if (ReferenceEquals(OutXbox, xbox) && ReferenceEquals(OutDs4, ds4))
-        {
-            return;
-        }
-
-        OutXbox.FeedbackReceived -= ReceiveRumble;
-        OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
-
-        OutXbox.Disconnect();
-        OutDs4.Disconnect();
-
-        Controller.OutXbox = xbox;
-        Controller.OutDs4 = ds4;
-
-        OutXbox.FeedbackReceived += ReceiveRumble;
-        OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
-    }
-
     public void DisconnectViGEm()
     {
         OutXbox.Disconnect();
         OutDs4.Disconnect();
+    }
+
+    // (Re)wire this transport as the feedback receiver of its session's pad.
+    // Idempotent: removes any previous subscription first.
+    public void SubscribeFeedback()
+    {
+        Controller.OutXbox.FeedbackReceived -= ReceiveRumble;
+        Controller.OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
+        Controller.OutXbox.FeedbackReceived += ReceiveRumble;
+        Controller.OutDs4.FeedbackReceived += Ds4_FeedbackReceived;
+    }
+
+    public void UnsubscribeFeedback()
+    {
+        Controller.OutXbox.FeedbackReceived -= ReceiveRumble;
+        Controller.OutDs4.FeedbackReceived -= Ds4_FeedbackReceived;
     }
 
     private void UpdateInput()

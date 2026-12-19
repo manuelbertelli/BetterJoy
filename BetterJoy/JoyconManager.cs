@@ -64,11 +64,8 @@ public class JoyconManager
     private static readonly TimeSpan AttachFailureWindow = TimeSpan.FromSeconds(30);
     private readonly Dictionary<string, (int Failures, long LastFailure)> _attachFailures = [];
 
-    // Steam-style virtual pad persistence: when a non-Joycon controller drops,
-    // its outputs are kept (neutralized, still connected) and reused when the
-    // same controller (MAC identity) reconnects — the virtual pad is not
-    // unplugged/replugged.
-    private readonly Dictionary<string, (OutputControllerXbox360 Xbox, OutputControllerDualShock4 Ds4)> _parkedOutputs = [];
+    // One logical controller per MAC, shared across USB/Bluetooth (ADR-004).
+    private readonly Dictionary<string, ControllerSession> _sessions = [];
 
     // Identity used for dedupe and pad persistence: the controller MAC, which
     // is canonical for both transports (GetMAC reverses the Bluetooth serial
@@ -374,87 +371,106 @@ public class JoyconManager
             _attachFailures[path] = (failure.Failures + 1, Stopwatch.GetTimestamp());
             return;
         }
-        finally
-        {
-            Controllers.Add(controller);
-        }
 
         _attachFailures.Remove(path);
 
-        // Identity is the controller MAC: the same physical pad arrives with a
-        // different path — and a different USB/BT serial number — on each
-        // transport. Non-Joycon only (joined Joycon halves need their own flow).
-        // No MAC → no dedupe/identity persistence (old behavior).
-        var identity = controller.IsJoycon ? null : IdentityOf(controller);
-        if (identity != null)
+        // Logical session by MAC: one ControllerSession per physical controller,
+        // shared across its USB and Bluetooth transports (ADR-004). Joycons keep
+        // the legacy flow (pairing).
+        var isActive = true;
+        if (!controller.IsJoycon)
         {
-            // Same controller already connected (e.g. the USB cable is pulled
-            // and Bluetooth connects, then USB comes back): replace the older
-            // connection instead of listing the controller twice. Its parked
-            // pad is taken over below.
-            var previous = Controllers.FirstOrDefault(c => !ReferenceEquals(c, controller) && IdentityOf(c) == identity);
-            if (previous != null)
-            {
-                _logger?.Log(
-                    $"[P{previous.PadId + 1}] {previous.GetControllerName()} replaced by a new connection of the same controller.",
-                    LogLevel.Info);
-                OnDeviceDisconnected(previous);
+            var identity = IdentityOf(controller);
+            ControllerSession session;
 
-                // Keep the slot the controller had before the replacement: the
-                // new connection was created while the old one was still in
-                // Controllers, so it got the next free PadId (e.g. "P2").
-                controller.PadId = previous.PadId;
+            if (identity != null && _sessions.TryGetValue(identity, out var existing))
+            {
+                session = existing;
+                controller.Controller = session;
                 controller.RequestSetLEDByPadID();
             }
-
-            if (_parkedOutputs.Remove(identity, out var parked))
+            else
             {
-                controller.AdoptOutputs(parked.Xbox, parked.Ds4);
-
-                // The config may have changed while the controller was parked:
-                // an output the current config disables must not stay plugged.
-                if (!controller.Config.ShowAsXInput)
+                session = controller.Controller;
+                if (identity != null)
                 {
-                    controller.OutXbox.Disconnect();
-                }
-
-                if (!controller.Config.ShowAsDs4)
-                {
-                    controller.OutDs4.Disconnect();
+                    _sessions[identity] = session;
                 }
             }
+
+            if (controller.IsUSB)
+            {
+                session.Usb = controller;
+            }
+            else
+            {
+                session.Bt = controller;
+            }
+
+            // Active transport: USB preferred over Bluetooth.
+            var previous = session.Active;
+            if (previous == null)
+            {
+                session.Active = controller;
+            }
+            else if (!ReferenceEquals(previous, controller) && (controller.IsUSB || !previous.IsUSB))
+            {
+                previous.UnsubscribeFeedback();
+                previous.Pause();
+                Controllers.Remove(previous);
+                _form.RemoveController(previous);
+                _logger?.Log(
+                    $"[P{previous.PadId + 1}] {previous.GetControllerName()} switched transport.",
+                    LogLevel.Info);
+                session.Active = controller;
+            }
+            else
+            {
+                // The other transport stays active: keep this one dormant.
+                isActive = false;
+                controller.Pause();
+            }
+
+            if (isActive)
+            {
+                controller.SubscribeFeedback();
+            }
         }
 
-        _form.AddController(controller);
-
-        // attempt to auto join-up joycons on connection
-        var doNotRejoin = controller.Config.DoNotRejoin;
-        if (doNotRejoin != Joycon.Orientation.Horizontal)
+        if (isActive)
         {
-            bool joinSelf = doNotRejoin != Joycon.Orientation.None;
-            if (JoinJoycon(controller, joinSelf))
+            Controllers.Add(controller);
+            _form.AddController(controller);
+
+            // attempt to auto join-up joycons on connection
+            var doNotRejoin = controller.Config.DoNotRejoin;
+            if (doNotRejoin != Joycon.Orientation.Horizontal)
             {
-                _form.JoinJoycon(controller, controller.Other!);
+                bool joinSelf = doNotRejoin != Joycon.Orientation.None;
+                if (JoinJoycon(controller, joinSelf))
+                {
+                    _form.JoinJoycon(controller, controller.Other!);
+                }
             }
+
+            controller.SetCalibration(_form.Config.AllowCalibration);
+
+            if (!controller.IsJoined || controller.IsLeft)
+            {
+                try
+                {
+                    controller.ConnectViGEm();
+                }
+                catch (Exception e)
+                {
+                    _logger?.Log("Could not connect the virtual controller. Retrying...", e);
+
+                    ReconnectVirtualControllerDelayed(controller);
+                }
+            }
+
+            controller.Begin();
         }
-
-        controller.SetCalibration(_form.Config.AllowCalibration);
-
-        if (!controller.IsJoined || controller.IsLeft)
-        {
-            try
-            {
-                controller.ConnectViGEm();
-            }
-            catch (Exception e)
-            {
-                _logger?.Log("Could not connect the virtual controller. Retrying...", e);
-
-                ReconnectVirtualControllerDelayed(controller);
-            }
-        }
-
-        controller.Begin();
     }
 
     private void OnDeviceDisconnected(DeviceInfo info)
@@ -476,26 +492,37 @@ public class JoyconManager
 
         if (controller.IsDeviceReady)
         {
-            // change the controller state to avoid trying to send command to it
             controller.Drop(false, false);
         }
 
-        // Steam-style: for a non-Joycon controller with a known MAC the virtual
-        // pad outlives the physical connection (kept plugged, neutralized and
-        // reused on reconnect). Detach joins the threads first — an in-flight
-        // report must not be able to re-press a button after the neutral write.
-        var identity = IdentityOf(controller);
-        var persistVirtualPad = identity != null &&
-                                !controller.IsJoycon &&
-                                (controller.OutXbox.IsConnected() || controller.OutDs4.IsConnected());
+        Joycon? fallback = null;
+        ControllerSession? session = null;
 
-        controller.Detach(keepVirtualPad: persistVirtualPad);
-
-        if (persistVirtualPad)
+        // Non-Joycon: logical session (ADR-004). The virtual pad belongs to the
+        // session, so Detach must not unplug it; switch to the other transport.
+        if (!controller.IsJoycon)
         {
-            controller.ParkViGEm();
-            _parkedOutputs[identity!] = (controller.OutXbox, controller.OutDs4);
+            var identity = IdentityOf(controller);
+            if (identity != null)
+            {
+                _sessions.TryGetValue(identity, out session);
+            }
+
+            if (session != null)
+            {
+                if (ReferenceEquals(session.Usb, controller)) session.Usb = null;
+                if (ReferenceEquals(session.Bt, controller)) session.Bt = null;
+
+                if (ReferenceEquals(session.Active, controller))
+                {
+                    controller.UnsubscribeFeedback();
+                    session.Active = null;
+                    fallback = session.Bt ?? session.Usb; // remaining transport, if any
+                }
+            }
         }
+
+        controller.Detach(keepVirtualPad: session != null);
 
         var otherController = controller.Other;
 
@@ -524,6 +551,26 @@ public class JoyconManager
 
         var name = controller.GetControllerName();
         _logger?.Log($"[P{controller.PadId + 1}] {name} disconnected.");
+
+        if (fallback != null)
+        {
+            // Resume the other transport (Bluetooth usually stays connected
+            // while the USB cable is in).
+            Controllers.Add(fallback);
+            _form.AddController(fallback);
+            session!.Active = fallback;
+            fallback.Resume();
+            fallback.SubscribeFeedback();
+            _logger?.Log(
+                $"[P{fallback.PadId + 1}] {fallback.GetControllerName()} switched to the other transport.",
+                LogLevel.Info);
+        }
+        else if (session != null && session.Active == null)
+        {
+            // No transport left: neutralize the pad (it stays plugged).
+            session.OutXbox.UpdateInput(default);
+            session.OutDs4.UpdateInput(OutputControllerDualShock4InputState.Neutral);
+        }
     }
 
     private void OnDeviceDisconnected(ControllerIdentifier deviceIdentifier)
@@ -818,14 +865,14 @@ public class JoyconManager
             controller.Detach();
         }
 
-        // Virtual pads parked across reconnects are not in Controllers — close them.
-        foreach (var (xbox, ds4) in _parkedOutputs.Values)
+        // Sessions without a live transport are not in Controllers — close their pads.
+        foreach (var session in _sessions.Values)
         {
-            xbox.Disconnect();
-            ds4.Disconnect();
+            session.OutXbox.Disconnect();
+            session.OutDs4.Disconnect();
         }
 
-        _parkedOutputs.Clear();
+        _sessions.Clear();
 
         _ctsDevicesNotifications.Dispose();
 
@@ -1022,24 +1069,23 @@ public class JoyconManager
             showErrors = false; // only show parsing errors once
         }
 
-        // Config toggles reach parked pads too: a disabled output must not stay
-        // plugged while its controller is away (it would be adopted again on
-        // reconnect).
-        if (_parkedOutputs.Count > 0)
+        // Sessions whose controller is not connected still own a plugged pad:
+        // a disabled output must not stay plugged.
+        if (_sessions.Count > 0)
         {
             var config = new ControllerConfig(_logger);
             config.Update();
 
-            foreach (var (xbox, ds4) in _parkedOutputs.Values)
+            foreach (var session in _sessions.Values)
             {
                 if (!config.ShowAsXInput)
                 {
-                    xbox.Disconnect();
+                    session.OutXbox.Disconnect();
                 }
 
                 if (!config.ShowAsDs4)
                 {
-                    ds4.Disconnect();
+                    session.OutDs4.Disconnect();
                 }
             }
         }

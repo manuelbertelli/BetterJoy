@@ -13,6 +13,9 @@ public class ControllerSession
     public OutputControllerXbox360 OutXbox { get; set; } = new();
     public OutputControllerDualShock4 OutDs4 { get; set; } = new();
 
+    public Joycon? Usb { get; set; }
+    public Joycon? Bt { get; set; }
+
     // The transport whose reports currently drive the virtual pad; null when no
     // transport is connected.
     public Joycon? Active { get; set; }
