@@ -1,7 +1,7 @@
-# Better-BetterJoy
+# BetterJoy
 
-A modernized fork of **BetterJoy** (MIT) — a mapper for Nintendo Switch
-controllers on Windows. Built on the community LTS line
+Community-improved line (v8.6.0) of the **BetterJoy** (MIT) Nintendo Switch
+controller mapper for Windows, built on the community LTS line
 ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5 + upstream
 commits of Dec/2026), with our own fixes validated on a real Pro Controller.
