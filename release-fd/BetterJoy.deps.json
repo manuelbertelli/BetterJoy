@@ -1,0 +1,174 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {},
+    ".NETCoreApp,Version=v10.0/win-x64": {
+      "BetterJoy/8.5.0": {
+        "dependencies": {
+          "Microsoft.Extensions.ObjectPool": "10.0.8",
+          "Nefarius.Drivers.HidHide": "3.3.0",
+          "Nefarius.ViGEm.Client": "2.0.1",
+          "System.IO.Hashing": "10.0.8",
+          "WindowsInput": "6.5.0"
+        },
+        "runtime": {
+          "BetterJoy.dll": {}
+        }
+      },
+      "Microsoft.Extensions.DependencyInjection.Abstractions/9.0.10": {
+        "runtime": {
+          "lib/net9.0/Microsoft.Extensions.DependencyInjection.Abstractions.dll": {
+            "assemblyVersion": "9.0.0.0",
+            "fileVersion": "9.0.1025.47515"
+          }
+        }
+      },
+      "Microsoft.Extensions.Logging.Abstractions/9.0.10": {
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.10"
+        },
+        "runtime": {
+          "lib/net9.0/Microsoft.Extensions.Logging.Abstractions.dll": {
+            "assemblyVersion": "9.0.0.0",
+            "fileVersion": "9.0.1025.47515"
+          }
+        }
+      },
+      "Microsoft.Extensions.ObjectPool/10.0.8": {
+        "runtime": {
+          "lib/net10.0/Microsoft.Extensions.ObjectPool.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.826.23019"
+          }
+        }
+      },
+      "Nefarius.Drivers.HidHide/3.3.0": {
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "9.0.10",
+          "Nefarius.Utilities.DeviceManagement": "5.1.0",
+          "Nefarius.Vicius.Abstractions": "1.4.1"
+        },
+        "runtime": {
+          "lib/net9.0-windows7.0/Nefarius.Drivers.HidHide.dll": {
+            "assemblyVersion": "3.0.0.0",
+            "fileVersion": "3.3.0.0"
+          }
+        }
+      },
+      "Nefarius.Utilities.DeviceManagement/5.1.0": {
+        "runtime": {
+          "lib/net9.0/Nefarius.Utilities.DeviceManagement.dll": {
+            "assemblyVersion": "5.0.0.0",
+            "fileVersion": "5.1.0.0"
+          }
+        }
+      },
+      "Nefarius.Vicius.Abstractions/1.4.1": {
+        "runtime": {
+          "lib/net9.0/Nefarius.Vicius.Abstractions.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.4.1.0"
+          }
+        }
+      },
+      "Nefarius.ViGEm.Client/2.0.1": {
+        "runtime": {
+          "lib/netstandard2.1/Nefarius.ViGEm.Client.dll": {
+            "assemblyVersion": "2.0.1.0",
+            "fileVersion": "2.0.1.0"
+          }
+        }
+      },
+      "System.IO.Hashing/10.0.8": {
+        "runtime": {
+          "lib/net10.0/System.IO.Hashing.dll": {
+            "assemblyVersion": "10.0.0.8",
+            "fileVersion": "10.0.826.23019"
+          }
+        }
+      },
+      "WindowsInput/6.5.0": {
+        "runtime": {
+          "lib/net10.0-windows7.0/WindowsInput.dll": {
+            "assemblyVersion": "6.4.1.0",
+            "fileVersion": "6.4.1.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "BetterJoy/8.5.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Extensions.DependencyInjection.Abstractions/9.0.10": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-r9waLiOPe9ZF1PvzUT+RDoHvpMmY8MW+lb4lqjYGObwKpnyPMLI3odVvlmshwuZcdoHynsGWOrCPA0hxZ63lIA==",
+      "path": "microsoft.extensions.dependencyinjection.abstractions/9.0.10",
+      "hashPath": "microsoft.extensions.dependencyinjection.abstractions.9.0.10.nupkg.sha512"
+    },
+    "Microsoft.Extensions.Logging.Abstractions/9.0.10": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-MFUPv/nN1rAQ19w43smm6bbf0JDYN/1HEPHoiMYY50pvDMFpglzWAuoTavByDmZq7UuhjaxwrET3joU69ZHoHQ==",
+      "path": "microsoft.extensions.logging.abstractions/9.0.10",
+      "hashPath": "microsoft.extensions.logging.abstractions.9.0.10.nupkg.sha512"
+    },
+    "Microsoft.Extensions.ObjectPool/10.0.8": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-aQBFbY8i/dacE0fP+ZJ8Lhx/unYRnGHhtM+tHb46GLkeNjBdOzgFk88sX6BVZBhoa6JrYIOBGYTc5K4WItBsag==",
+      "path": "microsoft.extensions.objectpool/10.0.8",
+      "hashPath": "microsoft.extensions.objectpool.10.0.8.nupkg.sha512"
+    },
+    "Nefarius.Drivers.HidHide/3.3.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-cPZT0hI+7LEILFLbXbhX+0UUr2NffrPSVifzul4L8F3258sPNIPtChN/dOGR051S2v1RkFplrlwoxcV3SyJcfw==",
+      "path": "nefarius.drivers.hidhide/3.3.0",
+      "hashPath": "nefarius.drivers.hidhide.3.3.0.nupkg.sha512"
+    },
+    "Nefarius.Utilities.DeviceManagement/5.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-hbe99cxwoPnxYjZT8zPGTDLE825BKdYWZoNZrMOfSpsAJgnIMr3t9Zw0USz/Fgxac2MDB+4UsX9TJ8z93csNMQ==",
+      "path": "nefarius.utilities.devicemanagement/5.1.0",
+      "hashPath": "nefarius.utilities.devicemanagement.5.1.0.nupkg.sha512"
+    },
+    "Nefarius.Vicius.Abstractions/1.4.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-NnzB+MHb9WCdOQ856QlgB59l9O/lb9iGU7l7Sq7Zxg8fg62IfdRI0bwRwRDeKGtpm3dbOZtonuO6gVvm0DbzNA==",
+      "path": "nefarius.vicius.abstractions/1.4.1",
+      "hashPath": "nefarius.vicius.abstractions.1.4.1.nupkg.sha512"
+    },
+    "Nefarius.ViGEm.Client/2.0.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-36vY5yNyIGSCT/RsiAH8g9vE+3/y+ku0PUxPNbkMAndj0NtZ8fEs+rDmJQKzpKgpxBlefo2C6vbkTC9GCcxdbQ==",
+      "path": "nefarius.vigem.client/2.0.1",
+      "hashPath": "nefarius.vigem.client.2.0.1.nupkg.sha512"
+    },
+    "System.IO.Hashing/10.0.8": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-+dJsbPJ3FyUbTZNplFj0RCKePFizmv6ewDV46JE9q/IVH4c3xTCftHfHelLsAKf0jryIPqgMb5GpS0x7TAY3mg==",
+      "path": "system.io.hashing/10.0.8",
+      "hashPath": "system.io.hashing.10.0.8.nupkg.sha512"
+    },
+    "WindowsInput/6.5.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-db9YfQ/HN8z9NW1vfthzjmFMBnbZcnl4dJVyBKhleujsWdXLcsAlic+JoscpInljfM2gLpbSdAR1gmCQ11oe+Q==",
+      "path": "windowsinput/6.5.0",
+      "hashPath": "windowsinput.6.5.0.nupkg.sha512"
+    }
+  }
+}

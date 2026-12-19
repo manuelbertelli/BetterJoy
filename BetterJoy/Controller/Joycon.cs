@@ -1814,6 +1814,12 @@ public class Joycon
 
                     if (requestPowerOff)
                     {
+                        // Clear the LEDs first: the controller keeps the home
+                        // light on in its off/sleep state if the light register
+                        // is left set (same symptom reported against Steam).
+                        SetHomeLight(false);
+                        SetPlayerLED(0);
+
                         requestSuccess = PowerOff();
                         DebugPrint($"Request PowerOff: ok={requestSuccess}", DebugType.Comms);
 
