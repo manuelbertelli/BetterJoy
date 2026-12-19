@@ -34,3 +34,19 @@ low-battery episode**:
 
 Not reproduced on hardware (needs a controller actually at critical battery);
 logic verified by inspection, build and the test suite.
+
+## Reconnect storm (reported by the user)
+
+At low battery the controller drops and reconnects over and over. Each cycle
+re-plugs the virtual pad and re-fires buttons (Home/Guide opens the Game Bar,
+stick clicks recenter the mouse, random clicks on screen) — the same symptom
+as double input.
+
+The existing `_attachFailures` loop protection only counts **failed** attaches
+(exception from `Attach`); these cycles attach successfully and were not
+throttled.
+
+`JoyconManager.OnDeviceConnected` now has a reconnect-storm detector:
+`MaxConnectsPerWindow = 3` successful attaches per device path inside a
+30-second `ConnectStormWindow`, after which new attempts are skipped (logged:
+"Reconnect storm … waiting before trying again") until the window elapses.

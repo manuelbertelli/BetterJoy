@@ -62,6 +62,13 @@ public class JoyconManager
     private static readonly TimeSpan AttachFailureWindow = TimeSpan.FromSeconds(30);
     private readonly Dictionary<string, (int Failures, long LastFailure)> _attachFailures = [];
 
+    // Reconnect-storm protection: a controller that keeps connecting and
+    // dropping (e.g. low battery) would cycle the virtual pad and re-fire its
+    // buttons. N successful attaches inside the window pause new attempts.
+    private const int MaxConnectsPerWindow = 3;
+    private static readonly TimeSpan ConnectStormWindow = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<string, (int Count, long WindowStart)> _connectStorm = [];
+
     private class DeviceNotification
     {
         public enum Type
@@ -302,6 +309,26 @@ public class JoyconManager
 
     private void OnDeviceConnected(string path, string serial, Joycon.ControllerType type, bool isUSB, bool isThirdparty, bool reconnect = false)
     {
+        // Reconnect storm: count successful attaches inside a short window.
+        // A controller on its last legs (low battery) connects and drops over
+        // and over; each cycle re-plugs the virtual pad and re-fires buttons.
+        var now = Stopwatch.GetTimestamp();
+        var storm = _connectStorm.TryGetValue(path, out var s) &&
+                    Stopwatch.GetElapsedTime(s.WindowStart, now) < ConnectStormWindow
+            ? s
+            : (Count: 0, WindowStart: now);
+
+        if (storm.Count >= MaxConnectsPerWindow)
+        {
+            _logger?.Log(
+                $"[{Joycon.GetControllerName(type)}] Reconnect storm ({storm.Count} connections in " +
+                $"{ConnectStormWindow.TotalSeconds:0}s) - waiting before trying again.",
+                LogLevel.Warning);
+            return;
+        }
+
+        _connectStorm[path] = (storm.Count + 1, storm.WindowStart);
+
         if (_attachFailures.TryGetValue(path, out var failure) &&
             failure.Failures >= MaxAttachFailures &&
             Stopwatch.GetElapsedTime(failure.LastFailure) < AttachFailureWindow)
