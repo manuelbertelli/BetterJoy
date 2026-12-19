@@ -2402,6 +2402,13 @@ public class Joycon
         // right after the virtual device is created) for the first 2 seconds.
         _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * (Stopwatch.Frequency / 1000);
 
+        // Event-driven receive phase: switch from the non-blocking reads used
+        // during attach to blocking reads, so the receive thread sleeps in the
+        // kernel and wakes exactly when a report arrives (no poll granularity).
+        // The 100ms ReadTimeout bounds every read, so the ACK deadlines still
+        // work unchanged.
+        _device.SetNonBlocking(0);
+
         _receiveReportsThread = new Thread(
             () =>
             {
@@ -2451,6 +2458,8 @@ public class Joycon
         _sendCommandsThread.Start();
         Log("Thread send commands started.", LogLevel.Debug);
 
+        // The receive thread is the input pipeline: wake it promptly.
+        _receiveReportsThread.Priority = ThreadPriority.AboveNormal;
         _receiveReportsThread.Start();
         Log("Thread receive reports started.", LogLevel.Debug);
 
