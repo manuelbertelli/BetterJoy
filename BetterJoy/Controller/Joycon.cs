@@ -658,7 +658,7 @@ public class Joycon
         return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
     }
 
-    public bool SetHomeLight(bool on)
+    public bool SetHomeLight(bool on, bool checkResponse = false)
     {
         if (!HomeLightSupported())
         {
@@ -684,7 +684,20 @@ public class Joycon
             0x11,
         ];
 
-        Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
+        // When sequencing matters (shutdown: LED off -> player LEDs off ->
+        // report mode), wait for the controller's ACK so the next command is
+        // not swallowed by a fast burst (observed on close).
+        if (checkResponse)
+        {
+            return SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
+        }
+
+        int length = Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
+
+        if (length <= 0)
+        {
+            Log($"SetHomeLight write error: {ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
+        }
 
         return true;
     }
@@ -891,8 +904,10 @@ public class Joycon
             {
                 // Turn the LEDs off while still in standard full mode (some
                 // controllers stop answering subcommands in simple HID mode),
-                // then switch to simple HID. Native behavior, one command each.
-                SetHomeLight(false);
+                // then switch to simple HID. Native behavior, one command each,
+                // sequenced by the controller's ACK so a fast burst does not
+                // get swallowed (observed intermittently on close).
+                SetHomeLight(false, checkResponse: true);
                 SetPlayerLED(0);
                 SetReportMode(InputReportMode.SimpleHID);
             }
