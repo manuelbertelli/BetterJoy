@@ -193,7 +193,7 @@ public class Joycon
     public int PacketCounter;
 
     // For UdpServer
-    public readonly int PadId;
+    public int PadId;
 
     public MacAddress MacAddress = new();
     public readonly string Path;

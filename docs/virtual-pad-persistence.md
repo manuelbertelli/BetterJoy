@@ -64,3 +64,11 @@ BTC/USB swap (was 2 before).
 - `MacAddress` still holds what each transport reports (the normalization is
   only for the identity key) — DSU/queue code is unaffected.
 - The Joycon joined-pair flow is untouched.
+
+## Slot after replacement
+
+The new connection is created while the previous one is still in
+`Controllers`, so it gets the next free `PadId` (e.g. "P2"). After
+`OnDeviceDisconnected(previous)` the new Joycon inherits `previous.PadId`
+(`PadId` is no longer readonly) and requests its player LED again —
+the controller stays in the same slot ("P1").

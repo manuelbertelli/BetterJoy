@@ -407,6 +407,12 @@ public class JoyconManager
                     $"[P{previous.PadId + 1}] {previous.GetControllerName()} replaced by a new connection of the same controller.",
                     LogLevel.Info);
                 OnDeviceDisconnected(previous);
+
+                // Keep the slot the controller had before the replacement: the
+                // new connection was created while the old one was still in
+                // Controllers, so it got the next free PadId (e.g. "P2").
+                controller.PadId = previous.PadId;
+                controller.RequestSetLEDByPadID();
             }
 
             if (_parkedOutputs.Remove(identity, out var parked))
