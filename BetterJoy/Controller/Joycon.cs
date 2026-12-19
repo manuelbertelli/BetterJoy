@@ -667,6 +667,20 @@ public class Joycon
         SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
     }
 
+    // One shutdown sequence shared by every path that turns the controller off
+    // (app close and inactivity auto power-off). Chained on the ACKs, each
+    // bounded by the 1s deadline; missing ACKs fail through.
+    private bool Shutdown(bool powerOff)
+    {
+        // Clear the LEDs first: the controller keeps the home light on in its
+        // off/sleep state if the light register is left set (same symptom
+        // reported against Steam).
+        SetHomeLight(false, checkResponse: true);
+        SetPlayerLED(0);
+
+        return !powerOff || PowerOff();
+    }
+
     public bool SetPlayerLED(byte leds = 0x00)
     {
         return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
@@ -916,13 +930,10 @@ public class Joycon
         {
             if (IsDeviceReady)
             {
-                // Turn the LEDs off while still in standard full mode (some
-                // controllers stop answering subcommands in simple HID mode),
-                // then switch to simple HID. Native behavior, one command each,
-                // sequenced by the controller's ACK so a fast burst does not
-                // get swallowed (observed intermittently on close).
-                SetHomeLight(false, checkResponse: true);
-                SetPlayerLED(0);
+                // Same shutdown sequence as the inactivity auto power-off
+                // (lights off chained on ACKs), then switch to simple HID mode
+                // while the controller still answers subcommands.
+                Shutdown(false);
                 SetReportMode(InputReportMode.SimpleHID);
             }
 
@@ -1814,16 +1825,7 @@ public class Joycon
 
                     if (requestPowerOff)
                     {
-                        // Clear the LEDs first: the controller keeps the home
-                        // light on in its off/sleep state if the light register
-                        // is left set (same symptom reported against Steam).
-                        // Fire-and-forget: during shutdown the controller stops
-                        // ACKing, and waiting just adds a ~1s gap between the
-                        // LEDs going dark.
-                        SetHomeLight(false);
-                        Subcommand(SubCommandOperation.SetPlayerLights, [0], false);
-
-                        requestSuccess = PowerOff();
+                        requestSuccess = Shutdown(true);
                         DebugPrint($"Request PowerOff: ok={requestSuccess}", DebugType.Comms);
 
                         if (requestSuccess)
