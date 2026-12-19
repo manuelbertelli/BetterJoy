@@ -521,8 +521,19 @@ public class Joycon
         }
         catch (DeviceComFailedException)
         {
-            bool resetSuccess = Reset();
-            if (!resetSuccess)
+            // USB: the HCI reset re-enumerates the device and the next session
+            // answers. BT: never reset here — it powers the controller off and
+            // Windows may not re-announce it (upstream issue #18); the manager
+            // retries the attach instead.
+            if (IsUSB)
+            {
+                bool resetSuccess = Reset();
+                if (!resetSuccess)
+                {
+                    State = Status.AttachError;
+                }
+            }
+            else
             {
                 State = Status.AttachError;
             }
