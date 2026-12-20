@@ -6,6 +6,7 @@ using BetterJoy.Forms;
 using BetterJoy.HIDApi.Exceptions;
 using BetterJoy.HIDApi.Native;
 using BetterJoy.Logging;
+using BetterJoy.Network;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -75,6 +76,32 @@ public class JoyconManager
     {
         var mac = controller.MacAddress.ToString();
         return mac == "000000000000" ? null : mac;
+    }
+
+    // Parse the Bluetooth HID serial into the canonical MAC identity (the same
+    // value the active USB transport reports via the device-info subcommand).
+    // The serial lists the MAC bytes reversed; see Joycon.GetMAC().
+    private static string? BtIdentity(string serial)
+    {
+        try
+        {
+            MacAddress mac = default;
+            Span<byte> macBytes = mac;
+
+            for (var n = 0; n < macBytes.Length && n * 2 + 1 < serial.Length; n++)
+            {
+                macBytes[n] = Convert.ToByte(serial.Substring(n * 2, 2), 16);
+            }
+
+            macBytes.Reverse();
+
+            var id = mac.ToString();
+            return id == "000000000000" ? null : id;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // Close a transport's HID handle without shutting the controller down (it
@@ -347,6 +374,41 @@ public class JoyconManager
             }
 
             return;
+        }
+
+        // Non-Joycon Bluetooth: the MAC is available from the serial without any
+        // subcommand. If this physical controller is already active on the other
+        // transport (USB), register it as the dormant transport instead of doing
+        // a full attach — the calibration is per-controller and the SPI read
+        // fails while USB owns the controller (and a full attach here would also
+        // mint a phantom extra player slot).
+        if (!isUSB && type is not (Joycon.ControllerType.JoyconLeft or Joycon.ControllerType.JoyconRight))
+        {
+            var identity = BtIdentity(serial);
+            if (identity != null && _sessions.TryGetValue(identity, out var existing) && existing.Active != null)
+            {
+                // Hide the raw BT device from Windows/Steam while USB is active.
+                Program.AddDeviceToBlocklist(device);
+
+                var dormant = new Joycon(
+                    _logger,
+                    _form,
+                    device,
+                    path,
+                    serial,
+                    isUSB,
+                    existing.Active.PadId,
+                    type,
+                    isThirdparty
+                );
+                dormant.Controller = existing;
+                existing.Bt = dormant;
+
+                // Close the handle now; the path/serial are kept for the
+                // fallback reopen when the active transport leaves.
+                device.Dispose();
+                return;
+            }
         }
 
         var index = GetControllerIndex(type);
