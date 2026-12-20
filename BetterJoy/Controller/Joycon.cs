@@ -82,7 +82,6 @@ public class Joycon
         AttachError,
         Errored,
         Dropped,
-        Paused,
         Attached,
         MotionDataOk
     }
@@ -330,7 +329,7 @@ public class Joycon
     public bool IsPrimaryGyro => !IsJoined || Config.GyroLeftHanded == IsLeft;
 
 
-    public bool IsDeviceReady => State >= Status.Attached;
+    public bool IsDeviceReady => State > Status.Dropped;
     public bool IsDeviceError => !IsDeviceReady && State != Status.NotAttached;
 
 
@@ -986,21 +985,6 @@ public class Joycon
         AbortCommunicationThreads(waitThreads);
 
         State = error ? Status.Errored : Status.Dropped;
-    }
-
-    // Stop the transport's threads but keep the HID device open so it can be
-    // resumed later (ADR-004: switching between USB and Bluetooth).
-    public void Pause()
-    {
-        AbortCommunicationThreads(waitThreads: true);
-        State = Status.Paused;
-    }
-
-    // Restart the receive/send threads on the still-open device.
-    public void Resume()
-    {
-        State = Status.Attached;
-        Begin();
     }
 
     private void AbortCommunicationThreads(bool waitThreads = true)

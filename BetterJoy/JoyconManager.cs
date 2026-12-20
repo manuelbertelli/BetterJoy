@@ -77,6 +77,16 @@ public class JoyconManager
         return mac == "000000000000" ? null : mac;
     }
 
+    // Close a transport's HID handle without shutting the controller down (it
+    // may still be connected on the other transport) and without the disconnect
+    // bookkeeping. Drop first so Detach skips Shutdown; the shared pad is kept.
+    private void CloseTransport(Joycon controller)
+    {
+        controller.StateChanged -= OnControllerStateChanged;
+        controller.Drop(false, false);
+        controller.Detach(keepVirtualPad: true);
+    }
+
     private class DeviceNotification
     {
         public enum Type
@@ -416,7 +426,7 @@ public class JoyconManager
             else if (!ReferenceEquals(previous, controller) && (controller.IsUSB || !previous.IsUSB))
             {
                 previous.UnsubscribeFeedback();
-                previous.Pause();
+                CloseTransport(previous);
                 Controllers.Remove(previous);
                 _form.RemoveController(previous);
                 _logger?.Log(
@@ -426,9 +436,10 @@ public class JoyconManager
             }
             else
             {
-                // The other transport stays active: keep this one dormant.
+                // The other transport stays active: close this one but keep its
+                // identity/path so it can be re-opened when the active drops.
                 isActive = false;
-                controller.Pause();
+                CloseTransport(controller);
             }
 
             if (isActive)
@@ -554,16 +565,14 @@ public class JoyconManager
 
         if (fallback != null)
         {
-            // Resume the other transport (Bluetooth usually stays connected
-            // while the USB cable is in).
-            Controllers.Add(fallback);
-            _form.AddController(fallback);
-            session!.Active = fallback;
-            fallback.Resume();
-            fallback.SubscribeFeedback();
+            // Re-open the other transport (Bluetooth usually stays connected
+            // while the USB cable is in). A fresh handle avoids the stale
+            // read-interrupt state that made a resumed handle fail its first
+            // write; the session keeps the pad and slot stable.
             _logger?.Log(
                 $"[P{fallback.PadId + 1}] {fallback.GetControllerName()} switched to the other transport.",
                 LogLevel.Info);
+            OnDeviceConnected(fallback.Path, fallback.SerialNumber, fallback.Type, fallback.IsUSB, fallback.IsThirdParty);
         }
         else if (session != null && session.Active == null)
         {
