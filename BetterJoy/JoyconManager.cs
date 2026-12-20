@@ -849,7 +849,7 @@ public class JoyconManager
         {
             controller.StateChanged -= OnControllerStateChanged;
 
-            if (controller.Config.AutoPowerOff && !controller.IsUSB)
+            if (controller.Config.AutoPowerOff)
             {
                 controller.RequestPowerOff();
             }
@@ -860,7 +860,7 @@ public class JoyconManager
 
         foreach (var controller in Controllers)
         {
-            if (controller.Config.AutoPowerOff && !controller.IsUSB)
+            if (controller.Config.AutoPowerOff)
             {
                 controller.WaitPowerOff(timeoutPowerOff);
 

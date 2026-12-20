@@ -684,20 +684,6 @@ public class Joycon
         SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
     }
 
-    // One shutdown sequence shared by every path that turns the controller off
-    // (app close and inactivity auto power-off). Chained on the ACKs, each
-    // bounded by the 1s deadline; missing ACKs fail through.
-    private bool Shutdown(bool powerOff)
-    {
-        // Clear the LEDs first: the controller keeps the home light on in its
-        // off/sleep state if the light register is left set (same symptom
-        // reported against Steam).
-        SetHomeLight(false, checkResponse: true);
-        SetPlayerLED(0);
-
-        return !powerOff || PowerOff();
-    }
-
     public bool SetPlayerLED(byte leds = 0x00)
     {
         return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
@@ -962,10 +948,8 @@ public class Joycon
         {
             if (shutdown && IsDeviceReady)
             {
-                // Same shutdown sequence as the inactivity auto power-off
-                // (lights off chained on ACKs), then switch to simple HID mode
-                // while the controller still answers subcommands.
-                Shutdown(false);
+                // Leave the controller in simple HID mode so it keeps
+                // answering while the app is not running.
                 SetReportMode(InputReportMode.SimpleHID);
             }
 
@@ -1522,41 +1506,37 @@ public class Joycon
     {
         var timestampNow = Stopwatch.GetTimestamp();
 
-        if (!IsUSB)
+        bool powerOff = false;
+
+        // Auto power-off: after inactivity, send the controller the native
+        // shutdown command (subcommand 0x06, HCI state 0x00) — the same one
+        // the console sends. No gesture, no custom feedback: the LEDs go
+        // dark naturally because the controller actually powers off.
+        if (Config.PowerOffInactivityMins > 0)
         {
-            bool powerOff = false;
-
-            // Auto power-off: after inactivity, send the controller the native
-            // shutdown command (subcommand 0x06, HCI state 0x00) — the same one
-            // the console sends. No gesture, no custom feedback: the LEDs go
-            // dark naturally because the controller actually powers off.
-            if (Config.PowerOffInactivityMins > 0)
-            {
-                var timeSinceActivityMs = TimestampToMs(timestampNow - _timestampActivity);
-                if (timeSinceActivityMs > Config.PowerOffInactivityMins * 60 * 1000)
-                {
-                    powerOff = true;
-                }
-            }
-
-            // Holding Home long is just another trigger for the same shutdown
-            // sequence (the LED chain runs inside Shutdown()).
-            if (!powerOff &&
-                _buttons[(int)Button.Home] &&
-                TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
+            var timeSinceActivityMs = TimestampToMs(timestampNow - _timestampActivity);
+            if (timeSinceActivityMs > Config.PowerOffInactivityMins * 60 * 1000)
             {
                 powerOff = true;
             }
+        }
 
-            if (powerOff)
+        // Holding Home long is just another trigger for the same shutdown.
+        if (!powerOff &&
+            _buttons[(int)Button.Home] &&
+            TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
+        {
+            powerOff = true;
+        }
+
+        if (powerOff)
+        {
+            if (IsJoined)
             {
-                if (IsJoined)
-                {
-                    Other.RequestPowerOff();
-                }
-
-                RequestPowerOff();
+                Other.RequestPowerOff();
             }
+
+            RequestPowerOff();
         }
 
         RemapButtons();
@@ -1902,7 +1882,7 @@ public class Joycon
 
                     if (requestPowerOff)
                     {
-                        requestSuccess = Shutdown(true);
+                requestSuccess = PowerOff();
                         DebugPrint($"Request PowerOff: ok={requestSuccess}", DebugType.Comms);
 
                         if (requestSuccess)
