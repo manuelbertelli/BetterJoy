@@ -44,7 +44,7 @@ public class JoyconManager
     private const ushort ProductN64 = 0x2019;
 
     private readonly ILogger? _logger;
-    private readonly MainForm _form;
+    private readonly IControllerView _view;
 
     [MemberNotNullWhen(returnValue: true,
         nameof(_ctsDevicesNotifications),
@@ -157,10 +157,10 @@ public class JoyconManager
         }
     }
 
-    public JoyconManager(ILogger? logger, MainForm form)
+    public JoyconManager(ILogger? logger, IControllerView view)
     {
         _logger = logger;
-        _form = form;
+        _view = view;
 
         _channelDeviceNotifications = Channel.CreateUnbounded<DeviceNotification>(
             new UnboundedChannelOptions
@@ -330,26 +330,26 @@ public class JoyconManager
             return;
         }
 
-        Joycon.ControllerType type;
+        ControllerType type;
 
         if (thirdParty == null)
         {
             switch (info.ProductId)
             {
                 case ProductL:
-                    type = Joycon.ControllerType.JoyconLeft;
+                    type = ControllerType.JoyconLeft;
                     break;
                 case ProductR:
-                    type = Joycon.ControllerType.JoyconRight;
+                    type = ControllerType.JoyconRight;
                     break;
                 case ProductPro:
-                    type = Joycon.ControllerType.Pro;
+                    type = ControllerType.Pro;
                     break;
                 case ProductSNES:
-                    type = Joycon.ControllerType.SNES;
+                    type = ControllerType.SNES;
                     break;
                 case ProductN64:
-                    type = Joycon.ControllerType.N64;
+                    type = ControllerType.N64;
                     break;
                 default:
                     _logger?.Log($"Invalid product ID: {info.ProductId}.", LogLevel.Error);
@@ -358,13 +358,13 @@ public class JoyconManager
         }
         else
         {
-            if (!Enum.IsDefined(typeof(Joycon.ControllerType), thirdParty.Type))
+            if (!Enum.IsDefined(typeof(ControllerType), thirdParty.Type))
             {
                 _logger?.Log($"Invalid third-party controller type: {thirdParty.Type}.", LogLevel.Error);
                 return;
             }
 
-            type = (Joycon.ControllerType)thirdParty.Type;
+            type = (ControllerType)thirdParty.Type;
         }
 
         var isUSB = info.BusType == BusType.USB;
@@ -372,7 +372,7 @@ public class JoyconManager
         OnDeviceConnected(info.Path, info.SerialNumber, type, isUSB, thirdParty != null);
     }
 
-    private void OnDeviceConnected(string path, string serial, Joycon.ControllerType type, bool isUSB, bool isThirdparty, bool reconnect = false)
+    private void OnDeviceConnected(string path, string serial, ControllerType type, bool isUSB, bool isThirdparty, bool reconnect = false)
     {
         if (_attachFailures.TryGetValue(path, out var failure) &&
             failure.Failures >= MaxAttachFailures &&
@@ -403,7 +403,7 @@ public class JoyconManager
         // a full attach — the calibration is per-controller and the SPI read
         // fails while USB owns the controller (and a full attach here would also
         // mint a phantom extra player slot).
-        if (!isUSB && type is not (Joycon.ControllerType.JoyconLeft or Joycon.ControllerType.JoyconRight))
+        if (!isUSB && type is not (ControllerType.JoyconLeft or ControllerType.JoyconRight))
         {
             var btIdentity = BtIdentity(serial);
             if (btIdentity != null && _sessions.TryGetValue(btIdentity, out var existing) && existing.Active != null)
@@ -413,7 +413,7 @@ public class JoyconManager
 
                 var dormant = new Joycon(
                     _logger,
-                    _form,
+                    _view,
                     device,
                     path,
                     serial,
@@ -440,7 +440,7 @@ public class JoyconManager
 
         var controller = new Joycon(
             _logger,
-            _form,
+            _view,
             device,
             path,
             serial,
@@ -540,7 +540,7 @@ public class JoyconManager
                 previous.UnsubscribeFeedback();
                 CloseTransport(previous);
                 Controllers.Remove(previous);
-                _form.RemoveController(previous);
+                _view.RemoveController(previous);
                 _logger?.Log(
                     $"[P{previous.PadId + 1}] {previous.GetControllerName()} switched transport.",
                     LogLevel.Info);
@@ -563,7 +563,7 @@ public class JoyconManager
         if (isActive)
         {
             Controllers.Add(controller);
-            _form.AddController(controller);
+            _view.AddController(controller);
 
             // attempt to auto join-up joycons on connection
             var doNotRejoin = controller.Config.DoNotRejoin;
@@ -572,11 +572,11 @@ public class JoyconManager
                 bool joinSelf = doNotRejoin != Joycon.Orientation.None;
                 if (JoinJoycon(controller, joinSelf))
                 {
-                    _form.JoinJoycon(controller, controller.Other!);
+                    _view.JoinJoycon(controller, controller.Other!);
                 }
             }
 
-            controller.SetCalibration(_form.Config.AllowCalibration);
+            controller.SetCalibration(_view.AllowCalibration);
 
             if (Joycon.CanEnableOutput(controller))
             {
@@ -671,7 +671,7 @@ public class JoyconManager
         if (Controllers.Remove(controller) &&
             oldState > ControllerStatus.AttachError)
         {
-            _form.RemoveController(controller);
+            _view.RemoveController(controller);
         }
 
         var name = controller.GetControllerName();
@@ -812,15 +812,15 @@ public class JoyconManager
         _channelDeviceNotifications.Writer.TryWrite(notification);
     }
 
-    private int GetControllerIndex(Joycon.ControllerType type)
+    private int GetControllerIndex(ControllerType type)
     {
         const int NbControllersMax = 8;
         var controllers = Controllers.OrderBy(c => c.PadId);
 
         // Get the ID next to a matching joycon that is not joined if possible
-        if (type == Joycon.ControllerType.JoyconLeft)
+        if (type == ControllerType.JoyconLeft)
         {
-            var rightJoycons = controllers.Where(c => c.Type == Joycon.ControllerType.JoyconRight && !c.IsJoined);
+            var rightJoycons = controllers.Where(c => c.Type == ControllerType.JoyconRight && !c.IsJoined);
             foreach (var joycon in rightJoycons)
             {
                 if (joycon.PadId < 1)
@@ -840,9 +840,9 @@ public class JoyconManager
                 }
             }
         }
-        else if (type == Joycon.ControllerType.JoyconRight)
+        else if (type == ControllerType.JoyconRight)
         {
-            var leftJoycons = controllers.Where(c => c.Type == Joycon.ControllerType.JoyconLeft && !c.IsJoined);
+            var leftJoycons = controllers.Where(c => c.Type == ControllerType.JoyconLeft && !c.IsJoined);
             foreach (var joycon in leftJoycons)
             {
                 if (joycon.PadId >= NbControllersMax - 1)
@@ -877,31 +877,31 @@ public class JoyconManager
                 var prevController = controllers.FirstOrDefault(c => c.PadId == freeId - 1);
                 var nextController = controllers.FirstOrDefault(c => c.PadId == freeId + 1);
 
-                if (type == Joycon.ControllerType.JoyconLeft)
+                if (type == ControllerType.JoyconLeft)
                 {
                     if (// Permit filling after a disconnect when using many controllers in the case : Left Joycon - empty - Right Joycon
-                        (prevController != null && prevController.Type == Joycon.ControllerType.JoyconLeft &&
-                         (nextController == null || nextController.Type != Joycon.ControllerType.JoyconRight || nextController.IsJoined)) ||
-                        (nextController != null && (nextController.Type != Joycon.ControllerType.JoyconRight || nextController.IsJoined)))
+                        (prevController != null && prevController.Type == ControllerType.JoyconLeft &&
+                         (nextController == null || nextController.Type != ControllerType.JoyconRight || nextController.IsJoined)) ||
+                        (nextController != null && (nextController.Type != ControllerType.JoyconRight || nextController.IsJoined)))
                     {
                         isValid = false;
                     }
                 }
-                else if (type == Joycon.ControllerType.JoyconRight)
+                else if (type == ControllerType.JoyconRight)
                 {
                     if (freeId < 1 ||
                         // Permit filling after a disconnect when using many controllers in the case : Left Joycon - empty - Right Joycon
-                        (nextController != null && nextController.Type == Joycon.ControllerType.JoyconRight &&
-                         (prevController == null || prevController.Type != Joycon.ControllerType.JoyconLeft || prevController.IsJoined)) ||
-                        (prevController != null && (prevController.Type != Joycon.ControllerType.JoyconLeft || prevController.IsJoined)))
+                        (nextController != null && nextController.Type == ControllerType.JoyconRight &&
+                         (prevController == null || prevController.Type != ControllerType.JoyconLeft || prevController.IsJoined)) ||
+                        (prevController != null && (prevController.Type != ControllerType.JoyconLeft || prevController.IsJoined)))
                     {
                         isValid = false;
                     }
                 }
                 else
                 {
-                    if ((prevController != null && prevController.Type == Joycon.ControllerType.JoyconLeft && !prevController.IsJoined) ||
-                        (nextController != null && nextController.Type == Joycon.ControllerType.JoyconRight && !nextController.IsJoined))
+                    if ((prevController != null && prevController.Type == ControllerType.JoyconLeft && !prevController.IsJoined) ||
+                        (nextController != null && nextController.Type == ControllerType.JoyconRight && !nextController.IsJoined))
                     {
                         isValid = false;
                     }
@@ -1173,7 +1173,7 @@ public class JoyconManager
 
                 if (JoinJoycon(controller, joinSelf))
                 {
-                    _form.JoinJoycon(controller, controller.Other!);
+                    _view.JoinJoycon(controller, controller.Other!);
                     change = true;
                 }
             }
@@ -1183,7 +1183,7 @@ public class JoyconManager
 
                 if (SplitJoycon(controller))
                 {
-                    _form.SplitJoycon(controller, other);
+                    _view.SplitJoycon(controller, other);
                     change = true;
                 }
             }

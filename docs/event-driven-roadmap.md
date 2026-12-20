@@ -112,11 +112,10 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
   (`.github/workflows/release.yml`). P2/P3 remain in the backlog (pre-existing,
   not 8.7.x regressions) — see `docs/code-review-8.6.1.md`. Changelog:
   https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1.
-- **Hexagonal architecture** (8.9.0 milestone — in progress): extract
+- **Hexagonal architecture** (8.9.0 milestone — done, slices 1–5): extract
   ports/adapters so the domain (controller lifecycle, mapping) stops depending
-  directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Would make the HID
-  path testable in isolation and ease a future port. Large, high-risk
-  refactor — issue #5 in the 8.9.0 milestone.
+  directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Makes the HID path
+  testable in isolation and eases a future port. Refactor tracked as issue #5.
   - **Slice 1 (domain/HID boundary) — done:** see
     `docs/adr-005-hexagonal-hid-boundary.md`. Introduced the `IControllerDevice`
     port (`HIDApi.Device` is now the hidapi adapter; `Joycon` depends only on
@@ -136,8 +135,13 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
     a pure `ControllerStateMachine` (status + `IsDeviceReady`/`IsDeviceError` +
     `TryTransition`) now own the state semantics; the join/split eligibility and
     `CanEnableOutput` moved to `ControllerPairing`. Covered by
-    `ControllerStateMachineTests` and `ControllerPairingTests`. Remaining slices
-    (read/send loop threads and WinForms ports) stay under issue #5.
+    `ControllerStateMachineTests` and `ControllerPairingTests`.
+  - **Slice 5 (WinForms port + domain enums) — done:** moved the nested
+    `Button`/`ControllerType` enums to top-level `ControllerButton`/
+    `ControllerType`, and introduced the `IControllerView` port
+    (battery/tooltip/charging/calibration/controller-list/join-split/primary
+    screen) implemented by `MainForm`; `Joycon` and `JoyconManager` now depend
+    on the port instead of `MainForm`/`Screen`.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam

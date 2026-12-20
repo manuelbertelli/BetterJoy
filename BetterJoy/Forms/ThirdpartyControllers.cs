@@ -27,7 +27,7 @@ public partial class _3rdPartyControllers : Form
         list_allControllers.Sorted = true;
         list_customControllers.Sorted = true;
 
-        foreach (Joycon.ControllerType type in Enum.GetValues<Joycon.ControllerType>())
+        foreach (ControllerType type in Enum.GetValues<ControllerType>())
         {
             chooseType.Items.Add(Joycon.GetControllerName(type));
         }

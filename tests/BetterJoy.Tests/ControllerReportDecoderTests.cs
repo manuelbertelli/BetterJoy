@@ -36,7 +36,7 @@ public class ControllerReportDecoderTests
         return buttons;
     }
 
-    private static bool B(bool[] buttons, Joycon.Button button) => buttons[(int)button];
+    private static bool B(bool[] buttons, ControllerButton button) => buttons[(int)button];
 
     [Fact]
     public void DecodeButtons_Pro_StandardFull_Released_AllFalse()
@@ -59,18 +59,18 @@ public class ControllerReportDecoderTests
 
         var buttons = DecodeButtons(report, isJoycon: false, isLeft: true);
 
-        Assert.True(B(buttons, Joycon.Button.Y));
-        Assert.True(B(buttons, Joycon.Button.X));
-        Assert.True(B(buttons, Joycon.Button.B));
-        Assert.True(B(buttons, Joycon.Button.A));
-        Assert.True(B(buttons, Joycon.Button.Shoulder21));
-        Assert.True(B(buttons, Joycon.Button.Shoulder22));
-        Assert.True(B(buttons, Joycon.Button.Home));
-        Assert.True(B(buttons, Joycon.Button.Capture));
-        Assert.True(B(buttons, Joycon.Button.Minus));
-        Assert.True(B(buttons, Joycon.Button.Plus));
-        Assert.True(B(buttons, Joycon.Button.Stick));
-        Assert.True(B(buttons, Joycon.Button.Stick2));
+        Assert.True(B(buttons, ControllerButton.Y));
+        Assert.True(B(buttons, ControllerButton.X));
+        Assert.True(B(buttons, ControllerButton.B));
+        Assert.True(B(buttons, ControllerButton.A));
+        Assert.True(B(buttons, ControllerButton.Shoulder21));
+        Assert.True(B(buttons, ControllerButton.Shoulder22));
+        Assert.True(B(buttons, ControllerButton.Home));
+        Assert.True(B(buttons, ControllerButton.Capture));
+        Assert.True(B(buttons, ControllerButton.Minus));
+        Assert.True(B(buttons, ControllerButton.Plus));
+        Assert.True(B(buttons, ControllerButton.Stick));
+        Assert.True(B(buttons, ControllerButton.Stick2));
     }
 
     [Fact]
@@ -83,14 +83,14 @@ public class ControllerReportDecoderTests
 
         var buttons = DecodeButtons(report, isJoycon: false, isLeft: true);
 
-        Assert.True(B(buttons, Joycon.Button.DpadDown));
-        Assert.True(B(buttons, Joycon.Button.DpadRight));
-        Assert.True(B(buttons, Joycon.Button.DpadUp));
-        Assert.True(B(buttons, Joycon.Button.DpadLeft));
-        Assert.True(B(buttons, Joycon.Button.SR));
-        Assert.True(B(buttons, Joycon.Button.SL));
-        Assert.True(B(buttons, Joycon.Button.Shoulder1));
-        Assert.True(B(buttons, Joycon.Button.Shoulder2));
+        Assert.True(B(buttons, ControllerButton.DpadDown));
+        Assert.True(B(buttons, ControllerButton.DpadRight));
+        Assert.True(B(buttons, ControllerButton.DpadUp));
+        Assert.True(B(buttons, ControllerButton.DpadLeft));
+        Assert.True(B(buttons, ControllerButton.SR));
+        Assert.True(B(buttons, ControllerButton.SL));
+        Assert.True(B(buttons, ControllerButton.Shoulder1));
+        Assert.True(B(buttons, ControllerButton.Shoulder2));
     }
 
     [Fact]
@@ -103,17 +103,17 @@ public class ControllerReportDecoderTests
 
         var buttons = DecodeButtons(report, isJoycon: true, isLeft: true);
 
-        Assert.True(B(buttons, Joycon.Button.DpadDown));
-        Assert.True(B(buttons, Joycon.Button.SL));
-        Assert.True(B(buttons, Joycon.Button.Shoulder2));
+        Assert.True(B(buttons, ControllerButton.DpadDown));
+        Assert.True(B(buttons, ControllerButton.SL));
+        Assert.True(B(buttons, ControllerButton.Shoulder2));
 
-        Assert.False(B(buttons, Joycon.Button.A));
-        Assert.False(B(buttons, Joycon.Button.B));
-        Assert.False(B(buttons, Joycon.Button.X));
-        Assert.False(B(buttons, Joycon.Button.Y));
-        Assert.False(B(buttons, Joycon.Button.Shoulder21));
-        Assert.False(B(buttons, Joycon.Button.Shoulder22));
-        Assert.False(B(buttons, Joycon.Button.Stick2));
+        Assert.False(B(buttons, ControllerButton.A));
+        Assert.False(B(buttons, ControllerButton.B));
+        Assert.False(B(buttons, ControllerButton.X));
+        Assert.False(B(buttons, ControllerButton.Y));
+        Assert.False(B(buttons, ControllerButton.Shoulder21));
+        Assert.False(B(buttons, ControllerButton.Shoulder22));
+        Assert.False(B(buttons, ControllerButton.Stick2));
     }
 
     [Fact]
@@ -126,14 +126,14 @@ public class ControllerReportDecoderTests
 
         var buttons = DecodeButtons(report, isJoycon: true, isLeft: false);
 
-        Assert.True(B(buttons, Joycon.Button.DpadDown));
-        Assert.True(B(buttons, Joycon.Button.DpadRight));
-        Assert.True(B(buttons, Joycon.Button.DpadUp));
-        Assert.True(B(buttons, Joycon.Button.DpadLeft));
-        Assert.True(B(buttons, Joycon.Button.SR));
-        Assert.True(B(buttons, Joycon.Button.SL));
-        Assert.True(B(buttons, Joycon.Button.Stick));
-        Assert.True(B(buttons, Joycon.Button.Home));
+        Assert.True(B(buttons, ControllerButton.DpadDown));
+        Assert.True(B(buttons, ControllerButton.DpadRight));
+        Assert.True(B(buttons, ControllerButton.DpadUp));
+        Assert.True(B(buttons, ControllerButton.DpadLeft));
+        Assert.True(B(buttons, ControllerButton.SR));
+        Assert.True(B(buttons, ControllerButton.SL));
+        Assert.True(B(buttons, ControllerButton.Stick));
+        Assert.True(B(buttons, ControllerButton.Home));
     }
 
     [Fact]
@@ -146,20 +146,20 @@ public class ControllerReportDecoderTests
 
         var buttons = DecodeButtons(report, isJoycon: false, isLeft: true);
 
-        Assert.True(B(buttons, Joycon.Button.B));
-        Assert.True(B(buttons, Joycon.Button.A));
-        Assert.True(B(buttons, Joycon.Button.X));
-        Assert.True(B(buttons, Joycon.Button.Y));
-        Assert.True(B(buttons, Joycon.Button.Shoulder1));
-        Assert.True(B(buttons, Joycon.Button.Shoulder2));
-        Assert.True(B(buttons, Joycon.Button.Home));
-        Assert.True(B(buttons, Joycon.Button.Plus));
-        Assert.True(B(buttons, Joycon.Button.Stick2));
+        Assert.True(B(buttons, ControllerButton.B));
+        Assert.True(B(buttons, ControllerButton.A));
+        Assert.True(B(buttons, ControllerButton.X));
+        Assert.True(B(buttons, ControllerButton.Y));
+        Assert.True(B(buttons, ControllerButton.Shoulder1));
+        Assert.True(B(buttons, ControllerButton.Shoulder2));
+        Assert.True(B(buttons, ControllerButton.Home));
+        Assert.True(B(buttons, ControllerButton.Plus));
+        Assert.True(B(buttons, ControllerButton.Stick2));
         // Hat 0x00 → north (up).
-        Assert.True(B(buttons, Joycon.Button.DpadUp));
-        Assert.False(B(buttons, Joycon.Button.DpadDown));
-        Assert.False(B(buttons, Joycon.Button.DpadLeft));
-        Assert.False(B(buttons, Joycon.Button.DpadRight));
+        Assert.True(B(buttons, ControllerButton.DpadUp));
+        Assert.False(B(buttons, ControllerButton.DpadDown));
+        Assert.False(B(buttons, ControllerButton.DpadLeft));
+        Assert.False(B(buttons, ControllerButton.DpadRight));
     }
 
     [Fact]

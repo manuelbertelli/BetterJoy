@@ -2,7 +2,6 @@ using BetterJoy.Collections;
 using BetterJoy.Config;
 using BetterJoy.Controller.Mapping;
 using BetterJoy.Exceptions;
-using BetterJoy.Forms;
 using BetterJoy.Hardware;
 using BetterJoy.Hardware.Calibration;
 using BetterJoy.Hardware.Data;
@@ -22,51 +21,12 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Windows.Forms;
 using WindowsInput.Events;
 
 namespace BetterJoy.Controller;
 
 public class Joycon
 {
-    public enum Button
-    {
-        DpadDown = 0,
-        DpadRight = 1,
-        DpadLeft = 2,
-        DpadUp = 3,
-        SL = 4,
-        SR = 5,
-        Minus = 6,
-        Home = 7,
-        Plus = 8,
-        Capture = 9,
-        Stick = 10,
-        Shoulder1 = 11,
-        Shoulder2 = 12,
-
-        // For pro controller
-        B = 13,
-        A = 14,
-        Y = 15,
-        X = 16,
-        Stick2 = 17,
-        Shoulder21 = 18,
-        Shoulder22 = 19
-    }
-
-    public enum ControllerType : byte
-    {
-        Pro = 0x01,
-        JoyconLeft = 0x02,
-        JoyconRight = 0x03,
-        SNES = 0x04,
-        N64 = 0x05,
-        NES = 0x06,
-        FamicomI = 0x07,
-        FamicomII = 0x08,
-    }
-
     public enum DebugType
     {
         None,
@@ -161,7 +121,7 @@ public class Joycon
     private StickRangeCalibration _range;
     private StickRangeCalibration _range2;
 
-    private readonly MainForm _form;
+    private readonly IControllerView _view;
     private readonly ILogger? _logger;
 
     private readonly ControllerTransport _transport;
@@ -262,7 +222,7 @@ public class Joycon
 
     public Joycon(
         ILogger? logger,
-        MainForm form,
+        IControllerView view,
         IControllerDevice device,
         string path,
         string serialNum,
@@ -273,7 +233,7 @@ public class Joycon
     )
     {
         _logger = logger;
-        _form = form;
+        _view = view;
 
         Config = new(_logger);
         Config.Update();
@@ -377,7 +337,7 @@ public class Joycon
 
     public void GetActiveMotionData()
     {
-        var activeMotionData = _form.ActiveCalibrationMotionData(SerialOrMac);
+        var activeMotionData = _view.ActiveCalibrationMotionData(SerialOrMac);
 
         if (activeMotionData != null)
         {
@@ -392,7 +352,7 @@ public class Joycon
 
     public void GetActiveSticksData()
     {
-        var activeSticksData = _form.ActiveCaliSticksData(SerialOrMac);
+        var activeSticksData = _view.ActiveCaliSticksData(SerialOrMac);
         if (activeSticksData != null)
         {
             _activeStick1 = new StickLimitsCalibration(activeSticksData.AsSpan(0, 6));
@@ -970,7 +930,7 @@ public class Joycon
     private void BatteryChanged()
     {
         // battery changed level
-        _form.SetBatteryColor(this, Battery);
+        _view.SetBatteryColor(this, Battery);
 
         if (IsUSB || Charging || Battery > BatteryLevel.Low)
         {
@@ -981,13 +941,13 @@ public class Joycon
         {
             _lowBatteryNotified = true;
             var msg = $"Controller {PadId} ({GetControllerName()}) - low battery notification!";
-            _form.Tooltip(msg);
+            _view.Tooltip(msg);
         }
     }
 
     private void ChargingChanged()
     {
-        _form.SetCharging(this, Charging);
+        _view.SetCharging(this, Charging);
     }
 
     public void Detach(bool close = true, bool keepVirtualPad = false, bool shutdown = true)
@@ -1414,12 +1374,12 @@ public class Joycon
         // overwrite custom-mapped buttons
         if (Settings.Value("capture") != "0")
         {
-            _buttonsRemapped[(int)Button.Capture] = false;
+            _buttonsRemapped[(int)ControllerButton.Capture] = false;
         }
 
         if (Settings.Value("home") != "0")
         {
-            _buttonsRemapped[(int)Button.Home] = false;
+            _buttonsRemapped[(int)ControllerButton.Home] = false;
         }
 
         // single joycon mode
@@ -1427,105 +1387,105 @@ public class Joycon
         {
             if (Settings.Value("sl_l") != "0")
             {
-                _buttonsRemapped[(int)Button.SL] = false;
+                _buttonsRemapped[(int)ControllerButton.SL] = false;
             }
 
             if (Settings.Value("sr_l") != "0")
             {
-                _buttonsRemapped[(int)Button.SR] = false;
+                _buttonsRemapped[(int)ControllerButton.SR] = false;
             }
         }
         else
         {
             if (Settings.Value("sl_r") != "0")
             {
-                _buttonsRemapped[(int)Button.SL] = false;
+                _buttonsRemapped[(int)ControllerButton.SL] = false;
             }
 
             if (Settings.Value("sr_r") != "0")
             {
-                _buttonsRemapped[(int)Button.SR] = false;
+                _buttonsRemapped[(int)ControllerButton.SR] = false;
             }
         }
     }
 
     private void SimulateRemappedButtons()
     {
-        if (_buttonsDown[(int)Button.Capture])
+        if (_buttonsDown[(int)ControllerButton.Capture])
         {
             Simulate(Settings.Value("capture"), false);
         }
 
-        if (_buttonsUp[(int)Button.Capture])
+        if (_buttonsUp[(int)ControllerButton.Capture])
         {
             Simulate(Settings.Value("capture"), false, true);
         }
 
-        if (_buttonsDown[(int)Button.Home])
+        if (_buttonsDown[(int)ControllerButton.Home])
         {
             Simulate(Settings.Value("home"), false);
         }
 
-        if (_buttonsUp[(int)Button.Home])
+        if (_buttonsUp[(int)ControllerButton.Home])
         {
             Simulate(Settings.Value("home"), false, true);
         }
 
-        SimulateContinous((int)Button.Capture, Settings.Value("capture"));
-        SimulateContinous((int)Button.Home, Settings.Value("home"));
+        SimulateContinous((int)ControllerButton.Capture, Settings.Value("capture"));
+        SimulateContinous((int)ControllerButton.Home, Settings.Value("home"));
 
         if (IsLeft)
         {
-            if (_buttonsDown[(int)Button.SL])
+            if (_buttonsDown[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_l"), false);
             }
 
-            if (_buttonsUp[(int)Button.SL])
+            if (_buttonsUp[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_l"), false, true);
             }
 
-            if (_buttonsDown[(int)Button.SR])
+            if (_buttonsDown[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_l"), false);
             }
 
-            if (_buttonsUp[(int)Button.SR])
+            if (_buttonsUp[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_l"), false, true);
             }
 
-            SimulateContinous(_buttons[(int)Button.SL], Settings.Value("sl_l"));
-            SimulateContinous(_buttons[(int)Button.SR], Settings.Value("sr_l"));
+            SimulateContinous(_buttons[(int)ControllerButton.SL], Settings.Value("sl_l"));
+            SimulateContinous(_buttons[(int)ControllerButton.SR], Settings.Value("sr_l"));
         }
 
         if (!IsLeft || IsJoined)
         {
             var controller = !IsLeft ? this : Other!;
 
-            if (controller._buttonsDown[(int)Button.SL])
+            if (controller._buttonsDown[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_r"), false);
             }
 
-            if (controller._buttonsUp[(int)Button.SL])
+            if (controller._buttonsUp[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_r"), false, true);
             }
 
-            if (controller._buttonsDown[(int)Button.SR])
+            if (controller._buttonsDown[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_r"), false);
             }
 
-            if (controller._buttonsUp[(int)Button.SR])
+            if (controller._buttonsUp[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_r"), false, true);
             }
 
-            SimulateContinous(controller._buttons[(int)Button.SL], Settings.Value("sl_r"));
-            SimulateContinous(controller._buttons[(int)Button.SR], Settings.Value("sr_r"));
+            SimulateContinous(controller._buttons[(int)ControllerButton.SL], Settings.Value("sl_r"));
+            SimulateContinous(controller._buttons[(int)ControllerButton.SR], Settings.Value("sr_r"));
         }
 
         bool hasShaked = IsPrimaryGyro ? _hasShaked : Other._hasShaked;
@@ -1591,8 +1551,8 @@ public class Joycon
 
         // Holding Home long is just another trigger for the same shutdown.
         if (shutdownReason == null &&
-            _buttons[(int)Button.Home] &&
-            TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
+            _buttons[(int)ControllerButton.Home] &&
+            TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)ControllerButton.Home]) > 1500)
         {
             shutdownReason = "Home held";
         }
@@ -1617,17 +1577,17 @@ public class Joycon
         {
             const int MaxClickDelayMs = 300;
 
-            if (_buttonsDown[(int)Button.Stick])
+            if (_buttonsDown[(int)ControllerButton.Stick])
             {
                 if (_lastStickDoubleClick != -1 &&
-                    TimestampToMs(_buttonsDownTimestamp[(int)Button.Stick] - _lastStickDoubleClick) < MaxClickDelayMs)
+                    TimestampToMs(_buttonsDownTimestamp[(int)ControllerButton.Stick] - _lastStickDoubleClick) < MaxClickDelayMs)
                 {
                     Program.Mgr.JoinOrSplitJoycon(this);
                     _lastStickDoubleClick = -1;
                 }
                 else
                 {
-                    _lastStickDoubleClick = _buttonsDownTimestamp[(int)Button.Stick];
+                    _lastStickDoubleClick = _buttonsDownTimestamp[(int)ControllerButton.Stick];
                 }
             }
         }
@@ -1669,13 +1629,10 @@ public class Joycon
             // reset mouse position to centre of primary monitor
             if (HandleJoyAction("reset_mouse", out button) &&
                 IsButtonDown(button) &&
-                Screen.PrimaryScreen is Screen primaryScreen)
+                _view.TryGetPrimaryScreenSize(out var screenWidth, out var screenHeight))
             {
                 WindowsInput.Simulate.Events()
-                    .MoveTo(
-                        primaryScreen.Bounds.Width / 2,
-                        primaryScreen.Bounds.Height / 2
-                    )
+                    .MoveTo(screenWidth / 2, screenHeight / 2)
                     .Invoke();
             }
         }
@@ -1708,7 +1665,7 @@ public class Joycon
                 dy = (int)(Config.GyroAnalogSensitivity * (_motion.Gyroscope.Y * dt));
             }
 
-            if (_buttons[(int)Button.Shoulder2])
+            if (_buttons[(int)ControllerButton.Shoulder2])
             {
                 _sliderVal[IsLeft ? 0 : 1] = (byte)Math.Clamp(_sliderVal[IsLeft ? 0 : 1] + dy, 0, byte.MaxValue);
             }
@@ -1719,7 +1676,7 @@ public class Joycon
 
             if (!IsJoycon)
             {
-                if (_buttons[(int)Button.Shoulder22])
+                if (_buttons[(int)ControllerButton.Shoulder22])
                 {
                     _sliderVal[1] = (byte)Math.Clamp(_sliderVal[1] + dy, 0, byte.MaxValue);
                 }
@@ -2163,17 +2120,17 @@ public class Joycon
             return;
         }
 
-        mainController._buttons[(int)Button.B] = otherController._buttons[(int)Button.DpadDown];
-        mainController._buttons[(int)Button.A] = otherController._buttons[(int)Button.DpadRight];
-        mainController._buttons[(int)Button.X] = otherController._buttons[(int)Button.DpadUp];
-        mainController._buttons[(int)Button.Y] = otherController._buttons[(int)Button.DpadLeft];
+        mainController._buttons[(int)ControllerButton.B] = otherController._buttons[(int)ControllerButton.DpadDown];
+        mainController._buttons[(int)ControllerButton.A] = otherController._buttons[(int)ControllerButton.DpadRight];
+        mainController._buttons[(int)ControllerButton.X] = otherController._buttons[(int)ControllerButton.DpadUp];
+        mainController._buttons[(int)ControllerButton.Y] = otherController._buttons[(int)ControllerButton.DpadLeft];
 
-        mainController._buttons[(int)Button.Stick2] = otherController._buttons[(int)Button.Stick];
-        mainController._buttons[(int)Button.Shoulder21] = otherController._buttons[(int)Button.Shoulder1];
-        mainController._buttons[(int)Button.Shoulder22] = otherController._buttons[(int)Button.Shoulder2];
+        mainController._buttons[(int)ControllerButton.Stick2] = otherController._buttons[(int)ControllerButton.Stick];
+        mainController._buttons[(int)ControllerButton.Shoulder21] = otherController._buttons[(int)ControllerButton.Shoulder1];
+        mainController._buttons[(int)ControllerButton.Shoulder22] = otherController._buttons[(int)ControllerButton.Shoulder2];
 
-        mainController._buttons[(int)Button.Home] = otherController._buttons[(int)Button.Home];
-        mainController._buttons[(int)Button.Plus] = otherController._buttons[(int)Button.Plus];
+        mainController._buttons[(int)ControllerButton.Home] = otherController._buttons[(int)ControllerButton.Home];
+        mainController._buttons[(int)ControllerButton.Plus] = otherController._buttons[(int)ControllerButton.Plus];
 
         mainController._stick2 = otherController._stick;
     }

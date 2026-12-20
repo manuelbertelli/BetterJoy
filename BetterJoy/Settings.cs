@@ -26,7 +26,7 @@ public static class Settings
         {
             "ProgressiveScan" => "1",
             "capture" => "key_" + (int)KeyCode.PrintScreen,
-            "reset_mouse" => "joy_" + (int)Joycon.Button.Stick,
+            "reset_mouse" => "joy_" + (int)ControllerButton.Stick,
             _ => "0",
         };
     }

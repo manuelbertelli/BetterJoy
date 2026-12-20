@@ -29,7 +29,7 @@ public class ControllerOutputMapperTests
         };
     }
 
-    private static void Press(ControllerMappingSnapshot s, Joycon.Button button)
+    private static void Press(ControllerMappingSnapshot s, ControllerButton button)
     {
         s.Buttons[(int)button] = true;
     }
@@ -55,18 +55,18 @@ public class ControllerOutputMapperTests
     public void MapToXbox360_Pro_FaceButtons()
     {
         var s = Snapshot();
-        Press(s, Joycon.Button.B);
-        Press(s, Joycon.Button.A);
-        Press(s, Joycon.Button.X);
-        Press(s, Joycon.Button.Y);
-        Press(s, Joycon.Button.DpadUp);
-        Press(s, Joycon.Button.Minus);
-        Press(s, Joycon.Button.Plus);
-        Press(s, Joycon.Button.Home);
-        Press(s, Joycon.Button.Shoulder1);
-        Press(s, Joycon.Button.Shoulder21);
-        Press(s, Joycon.Button.Stick);
-        Press(s, Joycon.Button.Stick2);
+        Press(s, ControllerButton.B);
+        Press(s, ControllerButton.A);
+        Press(s, ControllerButton.X);
+        Press(s, ControllerButton.Y);
+        Press(s, ControllerButton.DpadUp);
+        Press(s, ControllerButton.Minus);
+        Press(s, ControllerButton.Plus);
+        Press(s, ControllerButton.Home);
+        Press(s, ControllerButton.Shoulder1);
+        Press(s, ControllerButton.Shoulder21);
+        Press(s, ControllerButton.Stick);
+        Press(s, ControllerButton.Stick2);
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -91,8 +91,8 @@ public class ControllerOutputMapperTests
         var s = Snapshot();
         s.Stick = new Stick(1.0f, -1.0f);
         s.Stick2 = new Stick(0.25f, -0.5f);
-        Press(s, Joycon.Button.Shoulder2);
-        Press(s, Joycon.Button.Shoulder22);
+        Press(s, ControllerButton.Shoulder2);
+        Press(s, ControllerButton.Shoulder22);
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -113,8 +113,8 @@ public class ControllerOutputMapperTests
         s.GyroAnalogSliders = true;
         s.SliderLeft = 100;
         s.SliderRight = 200;
-        Press(s, Joycon.Button.Shoulder2);
-        Press(s, Joycon.Button.Shoulder22);
+        Press(s, ControllerButton.Shoulder2);
+        Press(s, ControllerButton.Shoulder22);
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -128,8 +128,8 @@ public class ControllerOutputMapperTests
         var s = Snapshot();
         s.SwapAB = true;
         s.SwapXY = true;
-        Press(s, Joycon.Button.B); // A in the virtual pad before swap
-        Press(s, Joycon.Button.X); // Y before swap
+        Press(s, ControllerButton.B); // A in the virtual pad before swap
+        Press(s, ControllerButton.X); // Y before swap
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -144,10 +144,10 @@ public class ControllerOutputMapperTests
     public void MapToXbox360_SingleJoyconHorizontal_Left()
     {
         var s = Snapshot(isJoycon: true, isLeft: true);
-        Press(s, Joycon.Button.DpadLeft);  // A
-        Press(s, Joycon.Button.DpadDown);  // B
-        Press(s, Joycon.Button.SL);        // shoulder left
-        Press(s, Joycon.Button.Stick);     // thumb left
+        Press(s, ControllerButton.DpadLeft);  // A
+        Press(s, ControllerButton.DpadDown);  // B
+        Press(s, ControllerButton.SL);        // shoulder left
+        Press(s, ControllerButton.Stick);     // thumb left
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -164,9 +164,9 @@ public class ControllerOutputMapperTests
     {
         var s = Snapshot(isJoycon: true, isLeft: true);
         s.Joined = true;
-        Press(s, Joycon.Button.B);          // A (left main)
-        Press(s, Joycon.Button.Shoulder1);  // shoulder left
-        Press(s, Joycon.Button.Stick);      // thumb left
+        Press(s, ControllerButton.B);          // A (left main)
+        Press(s, ControllerButton.Shoulder1);  // shoulder left
+        Press(s, ControllerButton.Stick);      // thumb left
 
         var output = ControllerOutputMapper.MapToXbox360(s);
 
@@ -179,19 +179,19 @@ public class ControllerOutputMapperTests
     public void MapToDualShock4_Pro_FaceButtonsAndNeutralSticks()
     {
         var s = Snapshot();
-        Press(s, Joycon.Button.B);
-        Press(s, Joycon.Button.A);
-        Press(s, Joycon.Button.Y);
-        Press(s, Joycon.Button.X);
-        Press(s, Joycon.Button.DpadRight);
-        Press(s, Joycon.Button.Minus);
-        Press(s, Joycon.Button.Capture);
-        Press(s, Joycon.Button.Plus);
-        Press(s, Joycon.Button.Home);
-        Press(s, Joycon.Button.Shoulder1);
-        Press(s, Joycon.Button.Shoulder21);
-        Press(s, Joycon.Button.Stick);
-        Press(s, Joycon.Button.Stick2);
+        Press(s, ControllerButton.B);
+        Press(s, ControllerButton.A);
+        Press(s, ControllerButton.Y);
+        Press(s, ControllerButton.X);
+        Press(s, ControllerButton.DpadRight);
+        Press(s, ControllerButton.Minus);
+        Press(s, ControllerButton.Capture);
+        Press(s, ControllerButton.Plus);
+        Press(s, ControllerButton.Home);
+        Press(s, ControllerButton.Shoulder1);
+        Press(s, ControllerButton.Shoulder21);
+        Press(s, ControllerButton.Stick);
+        Press(s, ControllerButton.Stick2);
 
         var output = ControllerOutputMapper.MapToDualShock4(s);
 
@@ -221,8 +221,8 @@ public class ControllerOutputMapperTests
     {
         var s = Snapshot();
         s.MinusToShare = true;
-        Press(s, Joycon.Button.Minus);
-        Press(s, Joycon.Button.Capture);
+        Press(s, ControllerButton.Minus);
+        Press(s, ControllerButton.Capture);
 
         var output = ControllerOutputMapper.MapToDualShock4(s);
 
@@ -234,8 +234,8 @@ public class ControllerOutputMapperTests
     public void MapToDualShock4_SingleJoyconHorizontal_Right()
     {
         var s = Snapshot(isJoycon: true, isLeft: false);
-        Press(s, Joycon.Button.DpadRight); // Cross
-        Press(s, Joycon.Button.SR);        // shoulder right
+        Press(s, ControllerButton.DpadRight); // Cross
+        Press(s, ControllerButton.SR);        // shoulder right
 
         var output = ControllerOutputMapper.MapToDualShock4(s);
 

@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace BetterJoy.Forms;
 
-public partial class MainForm : Form
+public partial class MainForm : Form, IControllerView
 {
     public enum ControllerAction
     {
@@ -29,6 +29,22 @@ public partial class MainForm : Form
     private readonly List<Button> _con;
 
     public readonly MainFormConfig Config;
+
+    public bool AllowCalibration => Config.AllowCalibration;
+
+    public bool TryGetPrimaryScreenSize(out int width, out int height)
+    {
+        if (Screen.PrimaryScreen is Screen primaryScreen)
+        {
+            width = primaryScreen.Bounds.Width;
+            height = primaryScreen.Bounds.Height;
+            return true;
+        }
+
+        width = 0;
+        height = 0;
+        return false;
+    }
 
     public readonly List<KeyValuePair<string, short[]>> CalibrationMotionData = [];
     public readonly List<KeyValuePair<string, ushort[]>> CaliSticksData = [];
@@ -1178,12 +1194,12 @@ public partial class MainForm : Form
         }
     }
 
-    private static void SetControllerImage(Button button, Joycon.ControllerType controllerType, bool joined = false, bool charging = false)
+    private static void SetControllerImage(Button button, ControllerType controllerType, bool joined = false, bool charging = false)
     {
         Bitmap temp;
         switch (controllerType)
         {
-            case Joycon.ControllerType.JoyconLeft:
+            case ControllerType.JoyconLeft:
                 if (joined)
                 {
                     temp = charging ? Resources.jc_left_charging : Resources.jc_left;
@@ -1193,7 +1209,7 @@ public partial class MainForm : Form
                     temp = charging ? Resources.jc_left_s_charging : Resources.jc_left_s;
                 }
                 break;
-            case Joycon.ControllerType.JoyconRight:
+            case ControllerType.JoyconRight:
                 if (joined)
                 {
                     temp = charging ? Resources.jc_right_charging : Resources.jc_right;
@@ -1203,22 +1219,22 @@ public partial class MainForm : Form
                     temp = charging ? Resources.jc_right_s_charging : Resources.jc_right_s;
                 }
                 break;
-            case Joycon.ControllerType.Pro:
+            case ControllerType.Pro:
                 temp = charging ? Resources.pro_charging : Resources.pro;
                 break;
-            case Joycon.ControllerType.SNES:
+            case ControllerType.SNES:
                 temp = charging ? Resources.snes_charging : Resources.snes;
                 break;
-            case Joycon.ControllerType.NES:
+            case ControllerType.NES:
                 temp = charging ? Resources.nes_charging : Resources.nes;
                 break;
-            case Joycon.ControllerType.FamicomI:
+            case ControllerType.FamicomI:
                 temp = charging ? Resources.famicom_i_charging : Resources.famicom_i;
                 break;
-            case Joycon.ControllerType.FamicomII:
+            case ControllerType.FamicomII:
                 temp = charging ? Resources.famicom_ii_charging : Resources.famicom_ii;
                 break;
-            case Joycon.ControllerType.N64:
+            case ControllerType.N64:
                 temp = charging ? Resources.n64_charging : Resources.n64;
                 break;
             default:

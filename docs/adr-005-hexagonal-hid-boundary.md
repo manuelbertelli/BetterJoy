@@ -75,11 +75,16 @@ threads, the calibration state, the AHRS filter, the deadzone/range math and the
   (subcommand/USB-command framing + ACK reads, SPI reads, rumble-only reports,
   rumble dedupe) moved into `ControllerTransport` — an `IControllerDevice`
   adapter (see `ControllerTransportTests` against a scripted `FakeControllerDevice`).
-- Extracting the read/send loop threads themselves (`ReceiveReports`/`SendCommands`)
-  behind a transport port for full read-path tests.
-- Extracting the lifecycle (`ControllerSession`) into its own domain.
-- Moving the nested `Joycon.Button`/`ControllerType` enums to the domain layer.
-- A WinForms port for `MainForm`/`Screen`/tooltips.
+- **Slice 4 (lifecycle domain) — done:** see
+  `docs/adr-006-controller-lifecycle-domain.md` (`ControllerStatus` +
+  `ControllerStateMachine`, `ControllerPairing`).
+- **Slice 5 (WinForms port + domain enums) — done:** the nested `Button`/
+  `ControllerType` enums moved to top-level `ControllerButton`/`ControllerType`,
+  and `IControllerView` now abstracts `MainForm`/`Screen`/tooltips away from
+  `Joycon`/`JoyconManager`.
+- **Not yet extracted (follow-up):** the read/send loop threads themselves
+  (`ReceiveReports`/`SendCommands`) — the wire protocol is extracted, but the
+  thread orchestration still lives in `Joycon`.
 
 ## Consequences
 

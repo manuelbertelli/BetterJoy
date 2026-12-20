@@ -11,7 +11,7 @@ namespace BetterJoy.Controller.Mapping;
 /// </summary>
 public sealed class ControllerMappingSnapshot
 {
-    /// <summary>20-slot remapped button states, indexed by <see cref="Joycon.Button"/>.</summary>
+    /// <summary>20-slot remapped button states, indexed by <see cref="ControllerButton"/>.</summary>
     public bool[] Buttons = [];
 
     public Stick Stick;
@@ -82,82 +82,82 @@ public static class ControllerOutputMapper
         {
             if (s.Joined)
             {
-                output.A = buttons[(int)(isLeft ? Joycon.Button.B : Joycon.Button.DpadDown)];
-                output.B = buttons[(int)(isLeft ? Joycon.Button.A : Joycon.Button.DpadRight)];
-                output.X = buttons[(int)(isLeft ? Joycon.Button.Y : Joycon.Button.DpadLeft)];
-                output.Y = buttons[(int)(isLeft ? Joycon.Button.X : Joycon.Button.DpadUp)];
+                output.A = buttons[(int)(isLeft ? ControllerButton.B : ControllerButton.DpadDown)];
+                output.B = buttons[(int)(isLeft ? ControllerButton.A : ControllerButton.DpadRight)];
+                output.X = buttons[(int)(isLeft ? ControllerButton.Y : ControllerButton.DpadLeft)];
+                output.Y = buttons[(int)(isLeft ? ControllerButton.X : ControllerButton.DpadUp)];
 
-                output.DpadUp = buttons[(int)(isLeft ? Joycon.Button.DpadUp : Joycon.Button.X)];
-                output.DpadDown = buttons[(int)(isLeft ? Joycon.Button.DpadDown : Joycon.Button.B)];
-                output.DpadLeft = buttons[(int)(isLeft ? Joycon.Button.DpadLeft : Joycon.Button.Y)];
-                output.DpadRight = buttons[(int)(isLeft ? Joycon.Button.DpadRight : Joycon.Button.A)];
+                output.DpadUp = buttons[(int)(isLeft ? ControllerButton.DpadUp : ControllerButton.X)];
+                output.DpadDown = buttons[(int)(isLeft ? ControllerButton.DpadDown : ControllerButton.B)];
+                output.DpadLeft = buttons[(int)(isLeft ? ControllerButton.DpadLeft : ControllerButton.Y)];
+                output.DpadRight = buttons[(int)(isLeft ? ControllerButton.DpadRight : ControllerButton.A)];
 
-                output.Back = buttons[(int)Joycon.Button.Minus];
-                output.Start = buttons[(int)Joycon.Button.Plus];
-                output.Guide = buttons[(int)Joycon.Button.Home];
+                output.Back = buttons[(int)ControllerButton.Minus];
+                output.Start = buttons[(int)ControllerButton.Plus];
+                output.Guide = buttons[(int)ControllerButton.Home];
 
-                output.ShoulderLeft = buttons[(int)(isLeft ? Joycon.Button.Shoulder1 : Joycon.Button.Shoulder21)];
-                output.ShoulderRight = buttons[(int)(isLeft ? Joycon.Button.Shoulder21 : Joycon.Button.Shoulder1)];
+                output.ShoulderLeft = buttons[(int)(isLeft ? ControllerButton.Shoulder1 : ControllerButton.Shoulder21)];
+                output.ShoulderRight = buttons[(int)(isLeft ? ControllerButton.Shoulder21 : ControllerButton.Shoulder1)];
 
-                output.ThumbStickLeft = buttons[(int)(isLeft ? Joycon.Button.Stick : Joycon.Button.Stick2)];
-                output.ThumbStickRight = buttons[(int)(isLeft ? Joycon.Button.Stick2 : Joycon.Button.Stick)];
+                output.ThumbStickLeft = buttons[(int)(isLeft ? ControllerButton.Stick : ControllerButton.Stick2)];
+                output.ThumbStickRight = buttons[(int)(isLeft ? ControllerButton.Stick2 : ControllerButton.Stick)];
             }
             else
             {
                 // single joycon in horizontal
-                output.A = buttons[(int)(isLeft ? Joycon.Button.DpadLeft : Joycon.Button.DpadRight)];
-                output.B = buttons[(int)(isLeft ? Joycon.Button.DpadDown : Joycon.Button.DpadUp)];
-                output.X = buttons[(int)(isLeft ? Joycon.Button.DpadUp : Joycon.Button.DpadDown)];
-                output.Y = buttons[(int)(isLeft ? Joycon.Button.DpadRight : Joycon.Button.DpadLeft)];
+                output.A = buttons[(int)(isLeft ? ControllerButton.DpadLeft : ControllerButton.DpadRight)];
+                output.B = buttons[(int)(isLeft ? ControllerButton.DpadDown : ControllerButton.DpadUp)];
+                output.X = buttons[(int)(isLeft ? ControllerButton.DpadUp : ControllerButton.DpadDown)];
+                output.Y = buttons[(int)(isLeft ? ControllerButton.DpadRight : ControllerButton.DpadLeft)];
 
-                output.Back = buttons[(int)Joycon.Button.Minus] | buttons[(int)Joycon.Button.Home];
-                output.Start = buttons[(int)Joycon.Button.Plus] | buttons[(int)Joycon.Button.Capture];
+                output.Back = buttons[(int)ControllerButton.Minus] | buttons[(int)ControllerButton.Home];
+                output.Start = buttons[(int)ControllerButton.Plus] | buttons[(int)ControllerButton.Capture];
 
-                output.ShoulderLeft = buttons[(int)Joycon.Button.SL];
-                output.ShoulderRight = buttons[(int)Joycon.Button.SR];
+                output.ShoulderLeft = buttons[(int)ControllerButton.SL];
+                output.ShoulderRight = buttons[(int)ControllerButton.SR];
 
-                output.ThumbStickLeft = buttons[(int)Joycon.Button.Stick];
+                output.ThumbStickLeft = buttons[(int)ControllerButton.Stick];
             }
         }
         else if (isN64)
         {
             // Mapping at https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/pull/133/files
 
-            output.A = buttons[(int)Joycon.Button.B];
-            output.B = buttons[(int)Joycon.Button.A];
+            output.A = buttons[(int)ControllerButton.B];
+            output.B = buttons[(int)ControllerButton.A];
 
-            output.DpadUp = buttons[(int)Joycon.Button.DpadUp];
-            output.DpadDown = buttons[(int)Joycon.Button.DpadDown];
-            output.DpadLeft = buttons[(int)Joycon.Button.DpadLeft];
-            output.DpadRight = buttons[(int)Joycon.Button.DpadRight];
+            output.DpadUp = buttons[(int)ControllerButton.DpadUp];
+            output.DpadDown = buttons[(int)ControllerButton.DpadDown];
+            output.DpadLeft = buttons[(int)ControllerButton.DpadLeft];
+            output.DpadRight = buttons[(int)ControllerButton.DpadRight];
 
-            output.Start = buttons[(int)Joycon.Button.Plus];
-            output.Guide = buttons[(int)Joycon.Button.Home];
+            output.Start = buttons[(int)ControllerButton.Plus];
+            output.Guide = buttons[(int)ControllerButton.Home];
 
-            output.ShoulderLeft = buttons[(int)Joycon.Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Joycon.Button.Shoulder21];
+            output.ShoulderLeft = buttons[(int)ControllerButton.Shoulder1];
+            output.ShoulderRight = buttons[(int)ControllerButton.Shoulder21];
         }
         else
         {
-            output.A = buttons[(int)Joycon.Button.B];
-            output.B = buttons[(int)Joycon.Button.A];
-            output.Y = buttons[(int)Joycon.Button.X];
-            output.X = buttons[(int)Joycon.Button.Y];
+            output.A = buttons[(int)ControllerButton.B];
+            output.B = buttons[(int)ControllerButton.A];
+            output.Y = buttons[(int)ControllerButton.X];
+            output.X = buttons[(int)ControllerButton.Y];
 
-            output.DpadUp = buttons[(int)Joycon.Button.DpadUp];
-            output.DpadDown = buttons[(int)Joycon.Button.DpadDown];
-            output.DpadLeft = buttons[(int)Joycon.Button.DpadLeft];
-            output.DpadRight = buttons[(int)Joycon.Button.DpadRight];
+            output.DpadUp = buttons[(int)ControllerButton.DpadUp];
+            output.DpadDown = buttons[(int)ControllerButton.DpadDown];
+            output.DpadLeft = buttons[(int)ControllerButton.DpadLeft];
+            output.DpadRight = buttons[(int)ControllerButton.DpadRight];
 
-            output.Back = buttons[(int)Joycon.Button.Minus];
-            output.Start = buttons[(int)Joycon.Button.Plus];
-            output.Guide = buttons[(int)Joycon.Button.Home];
+            output.Back = buttons[(int)ControllerButton.Minus];
+            output.Start = buttons[(int)ControllerButton.Plus];
+            output.Guide = buttons[(int)ControllerButton.Home];
 
-            output.ShoulderLeft = buttons[(int)Joycon.Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Joycon.Button.Shoulder21];
+            output.ShoulderLeft = buttons[(int)ControllerButton.Shoulder1];
+            output.ShoulderRight = buttons[(int)ControllerButton.Shoulder21];
 
-            output.ThumbStickLeft = buttons[(int)Joycon.Button.Stick];
-            output.ThumbStickRight = buttons[(int)Joycon.Button.Stick2];
+            output.ThumbStickLeft = buttons[(int)ControllerButton.Stick];
+            output.ThumbStickRight = buttons[(int)ControllerButton.Stick2];
         }
 
         if (s.SticksSupported)
@@ -173,8 +173,8 @@ public static class ControllerOutputMapper
                 output.AxisLeftY = CastStickValue(stick.Y);
 
                 // C buttons mapped to right stick
-                output.AxisRightX = CastStickValue((buttons[(int)Joycon.Button.X] ? -1 : 0) + (buttons[(int)Joycon.Button.Minus] ? 1 : 0));
-                output.AxisRightY = CastStickValue((buttons[(int)Joycon.Button.Shoulder22] ? -1 : 0) + (buttons[(int)Joycon.Button.Y] ? 1 : 0));
+                output.AxisRightX = CastStickValue((buttons[(int)ControllerButton.X] ? -1 : 0) + (buttons[(int)ControllerButton.Minus] ? 1 : 0));
+                output.AxisRightY = CastStickValue((buttons[(int)ControllerButton.Shoulder22] ? -1 : 0) + (buttons[(int)ControllerButton.Y] ? 1 : 0));
             }
             else
             {
@@ -188,20 +188,20 @@ public static class ControllerOutputMapper
 
         if (isJoycon && !s.Joined)
         {
-            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder2 : Joycon.Button.Shoulder1)] ? byte.MaxValue : 0);
-            output.TriggerRight = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder1 : Joycon.Button.Shoulder2)] ? byte.MaxValue : 0);
+            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder2 : ControllerButton.Shoulder1)] ? byte.MaxValue : 0);
+            output.TriggerRight = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder1 : ControllerButton.Shoulder2)] ? byte.MaxValue : 0);
         }
         else if (isN64)
         {
-            output.TriggerLeft = (byte)(buttons[(int)Joycon.Button.Shoulder2] ? byte.MaxValue : 0);
-            output.TriggerRight = (byte)(buttons[(int)Joycon.Button.Stick] ? byte.MaxValue : 0);
+            output.TriggerLeft = (byte)(buttons[(int)ControllerButton.Shoulder2] ? byte.MaxValue : 0);
+            output.TriggerRight = (byte)(buttons[(int)ControllerButton.Stick] ? byte.MaxValue : 0);
         }
         else
         {
             var lval = gyroAnalogSliders ? s.SliderLeft : byte.MaxValue;
             var rval = gyroAnalogSliders ? s.SliderRight : byte.MaxValue;
-            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder2 : Joycon.Button.Shoulder22)] ? lval : 0);
-            output.TriggerRight = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder22 : Joycon.Button.Shoulder2)] ? rval : 0);
+            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder2 : ControllerButton.Shoulder22)] ? lval : 0);
+            output.TriggerRight = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder22 : ControllerButton.Shoulder2)] ? rval : 0);
         }
 
         // Avoid conflicting output
@@ -258,89 +258,89 @@ public static class ControllerOutputMapper
         {
             if (s.Joined)
             {
-                output.Cross = buttons[(int)(isLeft ? Joycon.Button.B : Joycon.Button.DpadDown)];
-                output.Circle = buttons[(int)(isLeft ? Joycon.Button.A : Joycon.Button.DpadRight)];
-                output.Square = buttons[(int)(isLeft ? Joycon.Button.Y : Joycon.Button.DpadLeft)];
-                output.Triangle = buttons[(int)(isLeft ? Joycon.Button.X : Joycon.Button.DpadUp)];
+                output.Cross = buttons[(int)(isLeft ? ControllerButton.B : ControllerButton.DpadDown)];
+                output.Circle = buttons[(int)(isLeft ? ControllerButton.A : ControllerButton.DpadRight)];
+                output.Square = buttons[(int)(isLeft ? ControllerButton.Y : ControllerButton.DpadLeft)];
+                output.Triangle = buttons[(int)(isLeft ? ControllerButton.X : ControllerButton.DpadUp)];
 
                 output.DPad = GetDirection(
-                    buttons[(int)(isLeft ? Joycon.Button.DpadUp : Joycon.Button.X)],
-                    buttons[(int)(isLeft ? Joycon.Button.DpadDown : Joycon.Button.B)],
-                    buttons[(int)(isLeft ? Joycon.Button.DpadLeft : Joycon.Button.Y)],
-                    buttons[(int)(isLeft ? Joycon.Button.DpadRight : Joycon.Button.A)]
+                    buttons[(int)(isLeft ? ControllerButton.DpadUp : ControllerButton.X)],
+                    buttons[(int)(isLeft ? ControllerButton.DpadDown : ControllerButton.B)],
+                    buttons[(int)(isLeft ? ControllerButton.DpadLeft : ControllerButton.Y)],
+                    buttons[(int)(isLeft ? ControllerButton.DpadRight : ControllerButton.A)]
                 );
 
-                output.Share = minusToShare ? buttons[(int)Joycon.Button.Minus] : buttons[(int)Joycon.Button.Capture];
-                output.Options = buttons[(int)Joycon.Button.Plus];
-                output.Ps = buttons[(int)Joycon.Button.Home];
-                output.Touchpad = minusToShare ? buttons[(int)Joycon.Button.Capture] : buttons[(int)Joycon.Button.Minus];
+                output.Share = minusToShare ? buttons[(int)ControllerButton.Minus] : buttons[(int)ControllerButton.Capture];
+                output.Options = buttons[(int)ControllerButton.Plus];
+                output.Ps = buttons[(int)ControllerButton.Home];
+                output.Touchpad = minusToShare ? buttons[(int)ControllerButton.Capture] : buttons[(int)ControllerButton.Minus];
 
-                output.ShoulderLeft = buttons[(int)(isLeft ? Joycon.Button.Shoulder1 : Joycon.Button.Shoulder21)];
-                output.ShoulderRight = buttons[(int)(isLeft ? Joycon.Button.Shoulder21 : Joycon.Button.Shoulder1)];
+                output.ShoulderLeft = buttons[(int)(isLeft ? ControllerButton.Shoulder1 : ControllerButton.Shoulder21)];
+                output.ShoulderRight = buttons[(int)(isLeft ? ControllerButton.Shoulder21 : ControllerButton.Shoulder1)];
 
-                output.ThumbLeft = buttons[(int)(isLeft ? Joycon.Button.Stick : Joycon.Button.Stick2)];
-                output.ThumbRight = buttons[(int)(isLeft ? Joycon.Button.Stick2 : Joycon.Button.Stick)];
+                output.ThumbLeft = buttons[(int)(isLeft ? ControllerButton.Stick : ControllerButton.Stick2)];
+                output.ThumbRight = buttons[(int)(isLeft ? ControllerButton.Stick2 : ControllerButton.Stick)];
             }
             else
             {
                 // single joycon in horizontal
-                output.Cross = buttons[(int)(isLeft ? Joycon.Button.DpadLeft : Joycon.Button.DpadRight)];
-                output.Circle = buttons[(int)(isLeft ? Joycon.Button.DpadDown : Joycon.Button.DpadUp)];
-                output.Square = buttons[(int)(isLeft ? Joycon.Button.DpadUp : Joycon.Button.DpadDown)];
-                output.Triangle = buttons[(int)(isLeft ? Joycon.Button.DpadRight : Joycon.Button.DpadLeft)];
+                output.Cross = buttons[(int)(isLeft ? ControllerButton.DpadLeft : ControllerButton.DpadRight)];
+                output.Circle = buttons[(int)(isLeft ? ControllerButton.DpadDown : ControllerButton.DpadUp)];
+                output.Square = buttons[(int)(isLeft ? ControllerButton.DpadUp : ControllerButton.DpadDown)];
+                output.Triangle = buttons[(int)(isLeft ? ControllerButton.DpadRight : ControllerButton.DpadLeft)];
 
-                output.Ps = buttons[(int)Joycon.Button.Minus] | buttons[(int)Joycon.Button.Home];
-                output.Options = buttons[(int)Joycon.Button.Plus] | buttons[(int)Joycon.Button.Capture];
+                output.Ps = buttons[(int)ControllerButton.Minus] | buttons[(int)ControllerButton.Home];
+                output.Options = buttons[(int)ControllerButton.Plus] | buttons[(int)ControllerButton.Capture];
 
-                output.ShoulderLeft = buttons[(int)Joycon.Button.SL];
-                output.ShoulderRight = buttons[(int)Joycon.Button.SR];
+                output.ShoulderLeft = buttons[(int)ControllerButton.SL];
+                output.ShoulderRight = buttons[(int)ControllerButton.SR];
 
-                output.ThumbLeft = buttons[(int)Joycon.Button.Stick];
+                output.ThumbLeft = buttons[(int)ControllerButton.Stick];
             }
         }
         else if (isN64)
         {
-            output.Cross = buttons[(int)Joycon.Button.B];
-            output.Circle = buttons[(int)Joycon.Button.A];
+            output.Cross = buttons[(int)ControllerButton.B];
+            output.Circle = buttons[(int)ControllerButton.A];
 
             output.DPad = GetDirection(
-                buttons[(int)Joycon.Button.DpadUp],
-                buttons[(int)Joycon.Button.DpadDown],
-                buttons[(int)Joycon.Button.DpadLeft],
-                buttons[(int)Joycon.Button.DpadRight]
+                buttons[(int)ControllerButton.DpadUp],
+                buttons[(int)ControllerButton.DpadDown],
+                buttons[(int)ControllerButton.DpadLeft],
+                buttons[(int)ControllerButton.DpadRight]
             );
 
-            output.Share = buttons[(int)Joycon.Button.Capture];
-            output.Options = buttons[(int)Joycon.Button.Plus];
-            output.Ps = buttons[(int)Joycon.Button.Home];
+            output.Share = buttons[(int)ControllerButton.Capture];
+            output.Options = buttons[(int)ControllerButton.Plus];
+            output.Ps = buttons[(int)ControllerButton.Home];
 
-            output.ShoulderLeft = buttons[(int)Joycon.Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Joycon.Button.Shoulder21];
+            output.ShoulderLeft = buttons[(int)ControllerButton.Shoulder1];
+            output.ShoulderRight = buttons[(int)ControllerButton.Shoulder21];
         }
         else
         {
-            output.Cross = buttons[(int)Joycon.Button.B];
-            output.Circle = buttons[(int)Joycon.Button.A];
-            output.Square = buttons[(int)Joycon.Button.Y];
-            output.Triangle = buttons[(int)Joycon.Button.X];
+            output.Cross = buttons[(int)ControllerButton.B];
+            output.Circle = buttons[(int)ControllerButton.A];
+            output.Square = buttons[(int)ControllerButton.Y];
+            output.Triangle = buttons[(int)ControllerButton.X];
 
             output.DPad = GetDirection(
-                buttons[(int)Joycon.Button.DpadUp],
-                buttons[(int)Joycon.Button.DpadDown],
-                buttons[(int)Joycon.Button.DpadLeft],
-                buttons[(int)Joycon.Button.DpadRight]
+                buttons[(int)ControllerButton.DpadUp],
+                buttons[(int)ControllerButton.DpadDown],
+                buttons[(int)ControllerButton.DpadLeft],
+                buttons[(int)ControllerButton.DpadRight]
             );
 
-            output.Share = minusToShare ? buttons[(int)Joycon.Button.Minus] : buttons[(int)Joycon.Button.Capture];
-            output.Options = buttons[(int)Joycon.Button.Plus];
-            output.Ps = buttons[(int)Joycon.Button.Home];
-            output.Touchpad = minusToShare ? buttons[(int)Joycon.Button.Capture] : buttons[(int)Joycon.Button.Minus];
+            output.Share = minusToShare ? buttons[(int)ControllerButton.Minus] : buttons[(int)ControllerButton.Capture];
+            output.Options = buttons[(int)ControllerButton.Plus];
+            output.Ps = buttons[(int)ControllerButton.Home];
+            output.Touchpad = minusToShare ? buttons[(int)ControllerButton.Capture] : buttons[(int)ControllerButton.Minus];
 
-            output.ShoulderLeft = buttons[(int)Joycon.Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Joycon.Button.Shoulder21];
+            output.ShoulderLeft = buttons[(int)ControllerButton.Shoulder1];
+            output.ShoulderRight = buttons[(int)ControllerButton.Shoulder21];
 
-            output.ThumbLeft = buttons[(int)Joycon.Button.Stick];
-            output.ThumbRight = buttons[(int)Joycon.Button.Stick2];
+            output.ThumbLeft = buttons[(int)ControllerButton.Stick];
+            output.ThumbRight = buttons[(int)ControllerButton.Stick2];
         }
 
         if (s.SticksSupported)
@@ -359,8 +359,8 @@ public static class ControllerOutputMapper
                 output.ThumbLeftY = CastStickValueByte(-stick.Y);
 
                 // C buttons mapped to right stick
-                output.ThumbRightX = CastStickValueByte((buttons[(int)Joycon.Button.X] ? -1 : 0) + (buttons[(int)Joycon.Button.Minus] ? 1 : 0));
-                output.ThumbRightY = CastStickValueByte((buttons[(int)Joycon.Button.Shoulder22] ? 1 : 0) + (buttons[(int)Joycon.Button.Y] ? -1 : 0));
+                output.ThumbRightX = CastStickValueByte((buttons[(int)ControllerButton.X] ? -1 : 0) + (buttons[(int)ControllerButton.Minus] ? 1 : 0));
+                output.ThumbRightY = CastStickValueByte((buttons[(int)ControllerButton.Shoulder22] ? 1 : 0) + (buttons[(int)ControllerButton.Y] ? -1 : 0));
             }
             else
             {
@@ -374,20 +374,20 @@ public static class ControllerOutputMapper
 
         if (isJoycon && !s.Joined)
         {
-            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder2 : Joycon.Button.Shoulder1)] ? byte.MaxValue : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder1 : Joycon.Button.Shoulder2)] ? byte.MaxValue : 0);
+            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder2 : ControllerButton.Shoulder1)] ? byte.MaxValue : 0);
+            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder1 : ControllerButton.Shoulder2)] ? byte.MaxValue : 0);
         }
         else if (isN64)
         {
-            output.TriggerLeftValue = (byte)(buttons[(int)Joycon.Button.Shoulder2] ? byte.MaxValue : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)Joycon.Button.Stick] ? byte.MaxValue : 0);
+            output.TriggerLeftValue = (byte)(buttons[(int)ControllerButton.Shoulder2] ? byte.MaxValue : 0);
+            output.TriggerRightValue = (byte)(buttons[(int)ControllerButton.Stick] ? byte.MaxValue : 0);
         }
         else
         {
             var lval = gyroAnalogSliders ? s.SliderLeft : byte.MaxValue;
             var rval = gyroAnalogSliders ? s.SliderRight : byte.MaxValue;
-            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder2 : Joycon.Button.Shoulder22)] ? lval : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? Joycon.Button.Shoulder22 : Joycon.Button.Shoulder2)] ? rval : 0);
+            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder2 : ControllerButton.Shoulder22)] ? lval : 0);
+            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? ControllerButton.Shoulder22 : ControllerButton.Shoulder2)] ? rval : 0);
         }
 
         // Output digital L2 / R2 in addition to analog L2 / R2

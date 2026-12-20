@@ -18,7 +18,7 @@ public static class ControllerReportDecoder
     /// <summary>
     /// Decode the button bits of a <see cref="InputReportMode.StandardFull"/> or
     /// <see cref="InputReportMode.SimpleHID"/> report into <paramref name="buttons"/>
-    /// (indexed by <see cref="Joycon.Button"/>). Mirrors the previous inline
+    /// (indexed by <see cref="ControllerButton"/>). Mirrors the previous inline
     /// implementation in <c>Joycon.ExtractButtonsValues</c>.
     /// </summary>
     public static void DecodeButtons(
@@ -38,74 +38,74 @@ public static class ControllerReportDecoder
         {
             var offset = isLeft ? 2 : 0;
 
-            buttons[(int)Joycon.Button.DpadDown] = (reportBuf[3 + offset] & (isLeft ? 0x01 : 0x04)) != 0;
-            buttons[(int)Joycon.Button.DpadRight] = (reportBuf[3 + offset] & (isLeft ? 0x04 : 0x08)) != 0;
-            buttons[(int)Joycon.Button.DpadUp] = (reportBuf[3 + offset] & 0x02) != 0;
-            buttons[(int)Joycon.Button.DpadLeft] = (reportBuf[3 + offset] & (isLeft ? 0x08 : 0x01)) != 0;
-            buttons[(int)Joycon.Button.Home] = (reportBuf[4] & 0x10) != 0;
-            buttons[(int)Joycon.Button.Capture] = (reportBuf[4] & 0x20) != 0;
-            buttons[(int)Joycon.Button.Minus] = (reportBuf[4] & 0x01) != 0;
-            buttons[(int)Joycon.Button.Plus] = (reportBuf[4] & 0x02) != 0;
-            buttons[(int)Joycon.Button.Stick] = (reportBuf[4] & (isLeft ? 0x08 : 0x04)) != 0;
-            buttons[(int)Joycon.Button.Shoulder1] = (reportBuf[3 + offset] & 0x40) != 0;
-            buttons[(int)Joycon.Button.Shoulder2] = (reportBuf[3 + offset] & 0x80) != 0;
-            buttons[(int)Joycon.Button.SR] = (reportBuf[3 + offset] & 0x10) != 0;
-            buttons[(int)Joycon.Button.SL] = (reportBuf[3 + offset] & 0x20) != 0;
+            buttons[(int)ControllerButton.DpadDown] = (reportBuf[3 + offset] & (isLeft ? 0x01 : 0x04)) != 0;
+            buttons[(int)ControllerButton.DpadRight] = (reportBuf[3 + offset] & (isLeft ? 0x04 : 0x08)) != 0;
+            buttons[(int)ControllerButton.DpadUp] = (reportBuf[3 + offset] & 0x02) != 0;
+            buttons[(int)ControllerButton.DpadLeft] = (reportBuf[3 + offset] & (isLeft ? 0x08 : 0x01)) != 0;
+            buttons[(int)ControllerButton.Home] = (reportBuf[4] & 0x10) != 0;
+            buttons[(int)ControllerButton.Capture] = (reportBuf[4] & 0x20) != 0;
+            buttons[(int)ControllerButton.Minus] = (reportBuf[4] & 0x01) != 0;
+            buttons[(int)ControllerButton.Plus] = (reportBuf[4] & 0x02) != 0;
+            buttons[(int)ControllerButton.Stick] = (reportBuf[4] & (isLeft ? 0x08 : 0x04)) != 0;
+            buttons[(int)ControllerButton.Shoulder1] = (reportBuf[3 + offset] & 0x40) != 0;
+            buttons[(int)ControllerButton.Shoulder2] = (reportBuf[3 + offset] & 0x80) != 0;
+            buttons[(int)ControllerButton.SR] = (reportBuf[3 + offset] & 0x10) != 0;
+            buttons[(int)ControllerButton.SL] = (reportBuf[3 + offset] & 0x20) != 0;
 
             if (!isJoycon)
             {
-                buttons[(int)Joycon.Button.B] = (reportBuf[3] & 0x04) != 0;
-                buttons[(int)Joycon.Button.A] = (reportBuf[3] & 0x08) != 0;
-                buttons[(int)Joycon.Button.X] = (reportBuf[3] & 0x02) != 0;
-                buttons[(int)Joycon.Button.Y] = (reportBuf[3] & 0x01) != 0;
+                buttons[(int)ControllerButton.B] = (reportBuf[3] & 0x04) != 0;
+                buttons[(int)ControllerButton.A] = (reportBuf[3] & 0x08) != 0;
+                buttons[(int)ControllerButton.X] = (reportBuf[3] & 0x02) != 0;
+                buttons[(int)ControllerButton.Y] = (reportBuf[3] & 0x01) != 0;
 
-                buttons[(int)Joycon.Button.Shoulder21] = (reportBuf[3] & 0x40) != 0;
-                buttons[(int)Joycon.Button.Shoulder22] = (reportBuf[3] & 0x80) != 0;
+                buttons[(int)ControllerButton.Shoulder21] = (reportBuf[3] & 0x40) != 0;
+                buttons[(int)ControllerButton.Shoulder22] = (reportBuf[3] & 0x80) != 0;
 
-                buttons[(int)Joycon.Button.Stick2] = (reportBuf[4] & 0x04) != 0;
+                buttons[(int)ControllerButton.Stick2] = (reportBuf[4] & 0x04) != 0;
             }
         }
         else if (reportType == (byte)InputReportMode.SimpleHID)
         {
-            buttons[(int)Joycon.Button.Home] = (reportBuf[2] & 0x10) != 0;
-            buttons[(int)Joycon.Button.Capture] = (reportBuf[2] & 0x20) != 0;
-            buttons[(int)Joycon.Button.Minus] = (reportBuf[2] & 0x01) != 0;
-            buttons[(int)Joycon.Button.Plus] = (reportBuf[2] & 0x02) != 0;
-            buttons[(int)Joycon.Button.Stick] = (reportBuf[2] & (isLeft ? 0x04 : 0x08)) != 0;
+            buttons[(int)ControllerButton.Home] = (reportBuf[2] & 0x10) != 0;
+            buttons[(int)ControllerButton.Capture] = (reportBuf[2] & 0x20) != 0;
+            buttons[(int)ControllerButton.Minus] = (reportBuf[2] & 0x01) != 0;
+            buttons[(int)ControllerButton.Plus] = (reportBuf[2] & 0x02) != 0;
+            buttons[(int)ControllerButton.Stick] = (reportBuf[2] & (isLeft ? 0x04 : 0x08)) != 0;
 
             if (!isJoycon)
             {
                 byte stickHat = reportBuf[3];
 
-                buttons[(int)Joycon.Button.DpadDown] = stickHat == 0x03 || stickHat == 0x04 || stickHat == 0x05;
-                buttons[(int)Joycon.Button.DpadRight] = stickHat == 0x01 || stickHat == 0x02 || stickHat == 0x03;
-                buttons[(int)Joycon.Button.DpadUp] = stickHat == 0x07 || stickHat == 0x00 || stickHat == 0x01;
-                buttons[(int)Joycon.Button.DpadLeft] = stickHat == 0x05 || stickHat == 0x06 || stickHat == 0x07;
+                buttons[(int)ControllerButton.DpadDown] = stickHat == 0x03 || stickHat == 0x04 || stickHat == 0x05;
+                buttons[(int)ControllerButton.DpadRight] = stickHat == 0x01 || stickHat == 0x02 || stickHat == 0x03;
+                buttons[(int)ControllerButton.DpadUp] = stickHat == 0x07 || stickHat == 0x00 || stickHat == 0x01;
+                buttons[(int)ControllerButton.DpadLeft] = stickHat == 0x05 || stickHat == 0x06 || stickHat == 0x07;
 
-                buttons[(int)Joycon.Button.B] = (reportBuf[1] & 0x01) != 0;
-                buttons[(int)Joycon.Button.A] = (reportBuf[1] & 0x02) != 0;
-                buttons[(int)Joycon.Button.X] = (reportBuf[1] & 0x08) != 0;
-                buttons[(int)Joycon.Button.Y] = (reportBuf[1] & 0x04) != 0;
+                buttons[(int)ControllerButton.B] = (reportBuf[1] & 0x01) != 0;
+                buttons[(int)ControllerButton.A] = (reportBuf[1] & 0x02) != 0;
+                buttons[(int)ControllerButton.X] = (reportBuf[1] & 0x08) != 0;
+                buttons[(int)ControllerButton.Y] = (reportBuf[1] & 0x04) != 0;
 
-                buttons[(int)Joycon.Button.Shoulder1] = (reportBuf[1] & 0x10) != 0;
-                buttons[(int)Joycon.Button.Shoulder2] = (reportBuf[1] & 0x40) != 0;
-                buttons[(int)Joycon.Button.Shoulder21] = (reportBuf[1] & 0x20) != 0;
-                buttons[(int)Joycon.Button.Shoulder22] = (reportBuf[1] & 0x80) != 0;
+                buttons[(int)ControllerButton.Shoulder1] = (reportBuf[1] & 0x10) != 0;
+                buttons[(int)ControllerButton.Shoulder2] = (reportBuf[1] & 0x40) != 0;
+                buttons[(int)ControllerButton.Shoulder21] = (reportBuf[1] & 0x20) != 0;
+                buttons[(int)ControllerButton.Shoulder22] = (reportBuf[1] & 0x80) != 0;
 
-                buttons[(int)Joycon.Button.Stick2] = (reportBuf[2] & 0x08) != 0;
+                buttons[(int)ControllerButton.Stick2] = (reportBuf[2] & 0x08) != 0;
             }
             else
             {
-                buttons[(int)Joycon.Button.DpadDown] = (reportBuf[1] & (isLeft ? 0x02 : 0x04)) != 0;
-                buttons[(int)Joycon.Button.DpadRight] = (reportBuf[1] & (isLeft ? 0x08 : 0x01)) != 0;
-                buttons[(int)Joycon.Button.DpadUp] = (reportBuf[1] & (isLeft ? 0x04 : 0x02)) != 0;
-                buttons[(int)Joycon.Button.DpadLeft] = (reportBuf[1] & (isLeft ? 0x01 : 0x08)) != 0;
+                buttons[(int)ControllerButton.DpadDown] = (reportBuf[1] & (isLeft ? 0x02 : 0x04)) != 0;
+                buttons[(int)ControllerButton.DpadRight] = (reportBuf[1] & (isLeft ? 0x08 : 0x01)) != 0;
+                buttons[(int)ControllerButton.DpadUp] = (reportBuf[1] & (isLeft ? 0x04 : 0x02)) != 0;
+                buttons[(int)ControllerButton.DpadLeft] = (reportBuf[1] & (isLeft ? 0x01 : 0x08)) != 0;
 
-                buttons[(int)Joycon.Button.Shoulder1] = (reportBuf[2] & 0x40) != 0;
-                buttons[(int)Joycon.Button.Shoulder2] = (reportBuf[2] & 0x80) != 0;
+                buttons[(int)ControllerButton.Shoulder1] = (reportBuf[2] & 0x40) != 0;
+                buttons[(int)ControllerButton.Shoulder2] = (reportBuf[2] & 0x80) != 0;
 
-                buttons[(int)Joycon.Button.SR] = (reportBuf[1] & 0x20) != 0;
-                buttons[(int)Joycon.Button.SL] = (reportBuf[1] & 0x10) != 0;
+                buttons[(int)ControllerButton.SR] = (reportBuf[1] & 0x20) != 0;
+                buttons[(int)ControllerButton.SL] = (reportBuf[1] & 0x10) != 0;
             }
         }
         else
