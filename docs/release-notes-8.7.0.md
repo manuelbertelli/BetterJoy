@@ -111,3 +111,6 @@ validated on real hardware so it is not lost while the release is open.
   now: `timeSinceError` is a per-transport time threshold inside the read loop
   (USB 1.5 s / BT 3 s) and `_attachFailures` is a 30 s loop-protection window;
   turning them into events would add state rather than remove it.
+- **Open bug (investigating):** with rumble active, input freezes in the last
+  direction/command — reported on the `BJ870-nopled` experiment build.
+  See `docs/rumble-freeze-investigation.md`.

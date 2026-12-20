@@ -26,8 +26,9 @@ followed proactively, without having to ask one by one.
 - Commands on **events/transitions**, not timers.
 - Controller parameters (calibration, deadzone, range) are **read from the
   chip**; adaptation gains (e.g. RumbleStrength) are explicit and configurable.
-- `Shutdown()` is the single shutdown routine (app close, Home 1.5s,
-  inactivity) and is chained on the ACKs.
+- `Shutdown(reason)` is the shutdown event (app close via `AutoPowerOff`, Home
+  1.5s, inactivity): it logs the reason and calls `PowerOff()` — the native
+  `SetHCIState 0x00` command. No manual LED clearing.
 - Every protocol bug fix gets a regression test when possible.
 
 ## Validation
