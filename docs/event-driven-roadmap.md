@@ -23,7 +23,7 @@ Validated on hardware (official Pro Controller):
 - Removed park/adopt (`_parkedOutputs`, `ParkViGEm`, `AdoptOutputs`),
   dedupe/replace and the mutable `PadId`.
 
-## 2. Send thread: single request queue instead of flags + pause handshake
+## 2. Send thread: single request queue instead of flags + pause handshake — **implemented (8.7.0), pending hardware validation**
 
 `SendCommands` currently polls `_requestPowerOff`, `_requestSetLEDByPadID`,
 `_pauseSendCommands`/`_sendCommandsPaused` and sleeps in the pause branch. Plan:
@@ -36,22 +36,36 @@ currently executed by the receive thread, which is also the reader; the send
 thread only writes. Any move of these requests to the send thread has to deal
 with that (single reader).
 
+Implemented: `ConcurrentQueue<SendRequest>` (`SetPlayerLED`, `Shutdown(reason)`)
+drained by the receive thread under the 500 ms retry gate; the pause handshake
+was replaced by `_deviceLock` (a reentrant `Lock`) taken by
+`SubcommandWithResponse` / `USBCommandCheck` / `Write` and by the send thread
+around its writes (rumble dequeue included). Pending hardware validation.
+
 ## 3. Reconnect/watchdog: events instead of `timeSinceError` + window
 
 Replace the `Stopwatch` error-window polling in `ReceiveReports` and the
 `_attachFailures` 30s window with `AttachFailed` / `AttachSucceeded` /
 `DeviceDropped` events. The delayed retry is already `Task.Delay` → channel.
 
-## 4. Config/ApplyConfig: single-flight event
+## 4. Config/ApplyConfig: single-flight event — **implemented (8.7.0)**
 
 The `async void` config handlers race (old `UdpServer.Stop()` disposes the new
 CTS). Route "config changed" through one channel with single-flight
 (coalesce + apply once).
 
-## 5. HID discovery UI: off the UI thread / event-based
+Implemented: `Program.ApplyConfig()` is single-flight — a request arriving
+while an apply is running sets `_applyConfigPending` and the running loop does
+one more pass when done (coalesced).
+
+## 5. HID discovery UI: off the UI thread / event-based — **implemented (8.7.0)**
 
 `ThirdpartyControllers` enumerates HID synchronously on the UI thread. Move
 enumeration off-thread, or subscribe to device arrival/removal events.
+
+Implemented: `RefreshControllerListAsync()` enumerates on `Task.Run` and
+updates the list back on the UI thread (`Load` + refresh button), with a
+re-entry guard and an `IsDisposed` check.
 
 ## 6. `Joycon` state machine: consolidate on `StateChanged` — **done (8.7.0)**
 
