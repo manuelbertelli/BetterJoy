@@ -1,6 +1,7 @@
 # Bootstrap build for the Better-BetterJoy fork.
 # Reproduces the baseline build without Visual Studio/MSVC:
-#   - native hidapi.dll (x86/x64) are taken from the official d3xMachina release zip
+#   - native hidapi.dll (x86/x64) are built from the thirdparty/hidapi submodule (0.16
+#     fork, which exports hid_read_interrupt) with MSBuild / VS Build Tools
 #   - native ViGEmClient.dll (x86/x64) are extracted from the ViGEm.NET fork's git history
 #     (commit 5667618^ in thirdparty/ViGEm.NET still carries the committed binaries)
 #   - the two local NuGet feeds (ViGEm.NET, WindowsInput) are built with dotnet
@@ -23,21 +24,31 @@ if (-not (Test-Path $git)) { throw 'git not found; install Git for Windows first
 $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { $dotnet = (Get-Command dotnet -ErrorAction Stop).Source }
 
-$releaseZip = Join-Path $env:TEMP 'BetterJoy-release.zip'
-
 function Ensure-HidApiDlls {
     $win32 = 'thirdparty\hidapi\windows\Win32\Release\hidapi.dll'
     $x64   = 'thirdparty\hidapi\windows\x64\Release\hidapi.dll'
     if ((Test-Path $win32) -and (Test-Path $x64)) { return }
-    if (-not (Test-Path $releaseZip)) {
-        Invoke-WebRequest 'https://github.com/d3xMachina/BetterJoy/releases/download/v8.5.0a/BetterJoy.zip' -OutFile $releaseZip
+
+    # Build hidapi from the submodule (0.16 fork with hid_read_interrupt).
+    # Do NOT download the prebuilt v8.5.0a release DLL: it predates the fork API
+    # and lacks hid_read_interrupt (EntryPointNotFoundException on shutdown).
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $msbuild = $null
+    if (Test-Path $vswhere) {
+        $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
     }
-    $extract = Join-Path $env:TEMP 'BetterJoy-release'
-    Expand-Archive $releaseZip -DestinationPath $extract -Force
-    New-Item -ItemType Directory -Force -Path (Split-Path $win32), (Split-Path $x64) | Out-Null
-    Copy-Item (Join-Path $extract 'x86\hidapi.dll') $win32 -Force
-    Copy-Item (Join-Path $extract 'x64\hidapi.dll') $x64 -Force
-    Write-Host 'hidapi.dll (x86/x64) provisioned from the official v8.5.0a release zip.'
+    if (-not $msbuild) {
+        $cmd = Get-Command msbuild -ErrorAction SilentlyContinue
+        if ($cmd) { $msbuild = $cmd.Source }
+    }
+    if (-not $msbuild) { throw 'MSBuild not found; install Visual Studio Build Tools with the C++ workload.' }
+
+    foreach ($platform in @('Win32', 'x64')) {
+        & $msbuild 'thirdparty\hidapi\windows\hidapi.vcxproj' -nologo -p:Configuration=Release "-p:Platform=$platform" -t:Build
+        if ($LASTEXITCODE -ne 0) { throw "hidapi build failed ($platform)." }
+    }
+    if (-not ((Test-Path $win32) -and (Test-Path $x64))) { throw 'hidapi build produced no DLLs.' }
+    Write-Host 'hidapi.dll (x86/x64) built from thirdparty/hidapi (0.16 fork).'
 }
 
 function Ensure-ViGEmNativeDlls {

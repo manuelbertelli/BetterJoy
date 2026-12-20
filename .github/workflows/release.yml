@@ -55,9 +55,28 @@ jobs:
             if ($entries.Count -eq 0) { Write-Error "$($f.Name): empty archive"; $bad = $true }
             if ($entries -match '^\./') { Write-Error "$($f.Name): './' prefixed entries"; $bad = $true }
             if ($entries -match 'BetterJoy\.pdb') { Write-Error "$($f.Name): contains BetterJoy.pdb"; $bad = $true }
+
+            # The packaged hidapi.dll must export the 0.16 fork entry points
+            # (an older prebuilt DLL lacks hid_read_interrupt and crashes at shutdown).
+            $dir = Join-Path $env:TEMP ("zipverify-" + $f.BaseName)
+            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+            Expand-Archive $f.FullName $dir -Force
+            $dll = Join-Path $dir 'x64\hidapi.dll'
+            $h = [IntPtr]::Zero
+            if (-not [System.Runtime.InteropServices.NativeLibrary]::TryLoad($dll, [ref]$h)) {
+              Write-Error "$($f.Name): cannot load x64\hidapi.dll"; $bad = $true
+            } else {
+              foreach ($ep in @('hid_read_interrupt', 'hid_read_clear_interrupt')) {
+                $p = [IntPtr]::Zero
+                if (-not [System.Runtime.InteropServices.NativeLibrary]::TryGetExport($h, $ep, [ref]$p)) {
+                  Write-Error "$($f.Name): x64\hidapi.dll missing export $ep"; $bad = $true
+                }
+              }
+              [System.Runtime.InteropServices.NativeLibrary]::Free($h) | Out-Null
+            }
           }
           if ($bad) { exit 1 }
-          Write-Output 'Zips verified: non-empty, no ./ prefix, no BetterJoy.pdb.'
+          Write-Output 'Zips verified: non-empty, no ./ prefix, no BetterJoy.pdb, hidapi exports OK.'
 
       - name: Create release
         env:

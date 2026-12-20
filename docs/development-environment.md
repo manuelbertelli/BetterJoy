@@ -9,14 +9,18 @@ Canonical instructions for building and testing this repository on Windows.
   (11.0.101). The `dotnet` on PATH (`C:\Program Files\dotnet`) has **no SDK** — always
   use the LOCALAPPDATA one.
 - **Native binaries + local feeds**: provisioned by `scripts/bootstrap-build.ps1`
-  (hidapi x86/x64 from the d3xMachina release; ViGEmClient x86/x64 from the ViGEm.NET
-  fork git history; builds the local ViGEm/WindowsInput feeds).
+  (hidapi x86/x64 **built** from the `thirdparty/hidapi` submodule via MSBuild — needs
+  VS Build Tools / VS 2022 with the C++ workload; ViGEmClient x86/x64 from the
+  ViGEm.NET fork git history; builds the local ViGEm/WindowsInput feeds).
+  Do not substitute the old prebuilt v8.5.0a `hidapi.dll`: it lacks
+  `hid_read_interrupt` (→ `EntryPointNotFoundException` on shutdown).
+  `HidApiExportsTests` verifies the built DLL exports every imported entry point.
 
 ## Baseline (build + test)
 ```
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" test tests\BetterJoy.Tests\BetterJoy.Tests.csproj -c Release -p:NuGetAudit=false
 ```
-Expected: build 0 warnings / 0 errors; tests **49/49 green**.
+Expected: build 0 warnings / 0 errors; tests **53/53 green**.
 
 ## Gotchas (observed on this machine / environment)
 - **`dotnet test` needs an elevated (admin) terminal.** Without elevation, the VSTest
