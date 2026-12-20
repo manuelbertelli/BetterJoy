@@ -225,6 +225,8 @@ public class Joycon
 
     private long _shakedTime;
 
+    private int _dropAfterMs;
+
     private Status _state;
 
     public Status State
@@ -323,6 +325,7 @@ public class Joycon
         IsThirdParty = isThirdParty;
         Path = path;
         _CommandLength = isUSB ? 64 : 49;
+        _dropAfterMs = IsUSB ? 1500 : 3000;
         _MixedComsLength = Math.Max(ReportLength, _CommandLength);
 
         TimestampCreation = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
@@ -1143,7 +1146,7 @@ public class Joycon
         }
 
         // The controller should report back at 60hz or between 60-120hz for the Pro Controller in USB
-        var length = BlockingRead(buf);
+        var length = Read(buf, _dropAfterMs);
 
         if (length < 0)
         {
@@ -1905,9 +1908,9 @@ public class Joycon
         Span<byte> buf = stackalloc byte[ReportLength];
         buf.Clear();
 
-        int dropAfterMs = IsUSB ? 1500 : 3000;
         Stopwatch timeSinceError = new();
         Stopwatch timeSinceRequest = new();
+        int errorTimerOffsetMs = 0;
         int reconnectAttempts = 0;
         ReceiveError error = ReceiveError.None;
 
@@ -1977,7 +1980,7 @@ public class Joycon
 
             // Attempt reconnection. The device lock keeps the send thread from
             // writing a rumble packet while we talk to the controller.
-            if (timeSinceError.ElapsedMilliseconds > dropAfterMs)
+            if (timeSinceError.ElapsedMilliseconds + errorTimerOffsetMs >= _dropAfterMs)
             {
                 if (shutdownRequested || (IsUSB && reconnectAttempts >= 3))
                 {
@@ -2016,6 +2019,7 @@ public class Joycon
 
                     ++reconnectAttempts;
                     timeSinceError.Restart();
+                    errorTimerOffsetMs = 0;
                 }
             }
 
@@ -2031,6 +2035,7 @@ public class Joycon
                     {
                         State = Status.MotionDataOk;
                         timeSinceError.Reset();
+                        errorTimerOffsetMs = 0;
                         reconnectAttempts = 0;
                     }
                     break;
@@ -2043,8 +2048,15 @@ public class Joycon
                     Log("Disconnected.", LogLevel.Warning);
                     Drop(true, false);
                     break;
+                case ReceiveError.NoData:
+                    // The read timed out (no report for _dropAfterMs): the
+                    // controller went silent, so count a full idle window and
+                    // let the watchdog reconnect/drop.
+                    timeSinceError.Start();
+                    errorTimerOffsetMs += _dropAfterMs;
+                    break;
                 default:
-                    // No data read, read error, invalid packet or interrupt
+                    // Read error, invalid packet or interrupt
                     timeSinceError.Start();
                     break;
             }
@@ -2966,7 +2978,7 @@ public class Joycon
         }
     }
 
-    private int ReadImpl(Span<byte> response, int timeoutMilliseconds)
+    private int Read(Span<byte> response, int timeoutMilliseconds = 100)
     {
         if (response.Length < ReportLength)
         {
@@ -2986,9 +2998,7 @@ public class Joycon
         return _device.ReadTimeout(response, ReportLength, timeoutMilliseconds);
     }
 
-    private int BlockingRead(Span<byte> response) => ReadImpl(response, -1);
-
-    private int Read(Span<byte> response) => ReadImpl(response, 100);
+    private int BlockingRead(Span<byte> response) => Read(response, -1);
 
     private int Write(ReadOnlySpan<byte> command)
     {
