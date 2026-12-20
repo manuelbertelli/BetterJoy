@@ -44,5 +44,6 @@ Standing rules for any agent in this repo. Follow them proactively.
 ## Validation and publishing
 - Claim something works only with evidence: a log, a test, or real hardware
   (official Pro Controller, USB and Bluetooth).
-- Keep builds out of git; ship release notes and an annotated tag.
+- Keep builds out of git; the changelog lives in the GitHub Release page (tag
+  `vX.Y.Z`), not in a repo file.
 - Track pending work as issues; run build and tests automatically.
