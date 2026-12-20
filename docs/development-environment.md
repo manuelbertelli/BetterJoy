@@ -16,7 +16,7 @@ Canonical instructions for building and testing this repository on Windows.
 ```
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" test tests\BetterJoy.Tests\BetterJoy.Tests.csproj -c Release -p:NuGetAudit=false
 ```
-Expected: build 0 warnings / 0 errors; tests **45/45 green**.
+Expected: build 0 warnings / 0 errors; tests **49/49 green**.
 
 ## Gotchas (observed on this machine / environment)
 - **`dotnet test` needs an elevated (admin) terminal.** Without elevation, the VSTest
@@ -28,6 +28,37 @@ Expected: build 0 warnings / 0 errors; tests **45/45 green**.
   `%LOCALAPPDATA%\Temp`.
 - **`-p:NuGetAudit=false`** avoids the NuGet vulnerability audit, which requires
   nuget.org and fails offline (`NU1900`).
+
+## Publishing a release (zips)
+
+`dotnet publish` auto-zips the output to `<publish-dir>\BetterJoy.zip` via the
+csproj `ZipOutputAfterPublish` target. Two historical bugs are fixed (commit
+`b4b21d8`): the `tar -C "$(PublishDir)"` trailing backslash made the command
+fail with "no files or directories specified", and `tar -c .` produced
+`./`-prefixed entries that Windows Explorer shows as empty. The target now uses
+`WorkingDirectory="$(PublishDir)"` + `tar -c *` (standard entries, no `./`,
+`BetterJoy.pdb` excluded).
+
+```
+# framework-dependent
+& "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" publish BetterJoy\BetterJoy.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=false -p:NuGetAudit=false -o release-fd
+# self-contained
+& "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" publish BetterJoy\BetterJoy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:NuGetAudit=false -o release-sc
+```
+
+The release artifacts are the two versioned zips (e.g.
+`BetterJoy-8.7.1-win-x64.zip` and `BetterJoy-8.7.1-win-x64-selfcontained.zip`),
+renamed by hand from the auto-zip `BetterJoy.zip`.
+
+**Always verify the zip before uploading**: list the entries and confirm they are
+non-empty and NOT `./`-prefixed.
+
+```
+tar -tf BetterJoy-8.7.1-win-x64.zip | Select-Object -First 10
+```
+
+Expected top-level entries: `BetterJoy.exe`, `BetterJoy.dll`, `Drivers/`,
+`x86/hidapi.dll` — no leading `./`, and no `BetterJoy.pdb`.
 
 ## Note
 - The bug "`Config` copy constructor did not copy `ShowErrors`" is fixed (the base
