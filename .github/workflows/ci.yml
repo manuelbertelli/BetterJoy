@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [8.7.0, master]
+  pull_request:
+    branches: [8.7.0, master]
+
+jobs:
+  build-test-lint:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Bootstrap (native binaries + local feeds)
+        shell: pwsh
+        run: ./scripts/bootstrap-build.ps1 -Configuration Release
+
+      - name: Test
+        shell: pwsh
+        run: dotnet test tests/BetterJoy.Tests/BetterJoy.Tests.csproj -c Release -p:NuGetAudit=false
+
+      - name: Docs lint
+        shell: pwsh
+        run: ./scripts/docs-lint.ps1

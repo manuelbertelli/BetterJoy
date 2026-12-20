@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Bootstrap (native binaries + local feeds)
+        shell: pwsh
+        run: ./scripts/bootstrap-build.ps1 -Configuration Release
+
+      - name: Publish framework-dependent
+        shell: pwsh
+        run: dotnet publish BetterJoy/BetterJoy.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=false -p:NuGetAudit=false -o release-fd
+
+      - name: Publish self-contained
+        shell: pwsh
+        run: dotnet publish BetterJoy/BetterJoy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:NuGetAudit=false -o release-sc
+
+      - name: Name versioned zips
+        shell: pwsh
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          Move-Item release-fd/BetterJoy.zip "BetterJoy-$v-win-x64.zip"
+          Move-Item release-sc/BetterJoy.zip "BetterJoy-$v-win-x64-selfcontained.zip"
+
+      - name: Verify zips
+        shell: pwsh
+        run: |
+          $bad = $false
+          foreach ($f in (Get-ChildItem 'BetterJoy-*.zip')) {
+            $entries = @(tar -tf $f.FullName)
+            if ($entries.Count -eq 0) { Write-Error "$($f.Name): empty archive"; $bad = $true }
+            if ($entries -match '^\./') { Write-Error "$($f.Name): './' prefixed entries"; $bad = $true }
+            if ($entries -match 'BetterJoy\.pdb') { Write-Error "$($f.Name): contains BetterJoy.pdb"; $bad = $true }
+          }
+          if ($bad) { exit 1 }
+          Write-Output 'Zips verified: non-empty, no ./ prefix, no BetterJoy.pdb.'
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME "BetterJoy-$v-win-x64.zip" "BetterJoy-$v-win-x64-selfcontained.zip" --repo $env:GITHUB_REPOSITORY --generate-notes
