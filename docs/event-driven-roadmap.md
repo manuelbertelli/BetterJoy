@@ -130,8 +130,14 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
     (subcommand/USB-command framing + ACK reads, SPI reads, rumble-only reports
     and rumble dedupe) into `ControllerTransport`, an adapter over the
     `IControllerDevice` port; covered by `ControllerTransportTests` against a
-    scripted `FakeControllerDevice`. Remaining slices (read/send loop threads,
-    lifecycle and WinForms ports) stay under issue #5.
+    scripted `FakeControllerDevice`.
+  - **Slice 4 (lifecycle domain) — done:** see
+    `docs/adr-006-controller-lifecycle-domain.md`. The `ControllerStatus` enum and
+    a pure `ControllerStateMachine` (status + `IsDeviceReady`/`IsDeviceError` +
+    `TryTransition`) now own the state semantics; the join/split eligibility and
+    `CanEnableOutput` moved to `ControllerPairing`. Covered by
+    `ControllerStateMachineTests` and `ControllerPairingTests`. Remaining slices
+    (read/send loop threads and WinForms ports) stay under issue #5.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam

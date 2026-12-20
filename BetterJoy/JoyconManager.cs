@@ -617,7 +617,7 @@ public class JoyconManager
             return;
         }
 
-        Joycon.Status oldState = controller.State;
+        ControllerStatus oldState = controller.State;
         controller.StateChanged -= OnControllerStateChanged;
 
         ControllerSession? session = null;
@@ -669,7 +669,7 @@ public class JoyconManager
         }
 
         if (Controllers.Remove(controller) &&
-            oldState > Joycon.Status.AttachError)
+            oldState > ControllerStatus.AttachError)
         {
             _form.RemoveController(controller);
         }
@@ -783,11 +783,11 @@ public class JoyconManager
 
         switch (e.State)
         {
-            case Joycon.Status.AttachError:
-            case Joycon.Status.Errored:
+            case ControllerStatus.AttachError:
+            case ControllerStatus.Errored:
                 ReconnectControllerDelayed(controller);
                 break;
-            case Joycon.Status.Dropped:
+            case ControllerStatus.Dropped:
                 DisconnectController(controller);
                 break;
         }
@@ -1034,11 +1034,13 @@ public class JoyconManager
 
     private static bool TryJoinJoycon(Joycon controller, Joycon otherController)
     {
-        if (!otherController.IsJoycon ||
-            otherController.Other != null || // already associated
-            controller.IsLeft == otherController.IsLeft ||
-            controller == otherController ||
-            otherController.State < Joycon.Status.Attached)
+        if (!ControllerPairing.CanJoin(
+                controller.IsLeft,
+                otherController.IsJoycon,
+                otherController.IsLeft,
+                otherController.Other != null,
+                controller == otherController,
+                otherController.State))
         {
             return false;
         }

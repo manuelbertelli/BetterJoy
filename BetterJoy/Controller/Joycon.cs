@@ -79,16 +79,6 @@ public class Joycon
         Dev
     }
 
-    public enum Status : uint
-    {
-        NotAttached,
-        AttachError,
-        Errored,
-        Dropped,
-        Attached,
-        MotionDataOk
-    }
-
     public enum Orientation
     {
         None,
@@ -217,20 +207,17 @@ public class Joycon
 
     private int _dropAfterMs;
 
-    private Status _state;
+    private readonly ControllerStateMachine _state = new();
 
-    public Status State
+    public ControllerStatus State
     {
-        get => _state;
+        get => _state.Current;
         private set
         {
-            if (_state == value)
+            if (_state.TryTransition(value))
             {
-                return;
+                OnStateChange(new StateChangedEventArgs(value));
             }
-
-            _state = value;
-            OnStateChange(new StateChangedEventArgs(value));
         }
     }
 
@@ -339,7 +326,7 @@ public class Joycon
     [MemberNotNullWhen(true, nameof(Other))]
     public bool IsJoined => Other is not null && !ReferenceEquals(Other, this);
 
-    public static bool CanEnableOutput(bool isJoined, bool isLeft) => !isJoined || isLeft;
+    public static bool CanEnableOutput(bool isJoined, bool isLeft) => ControllerPairing.CanEnableOutput(isJoined, isLeft);
 
     public static bool CanEnableOutput(Joycon controller) => CanEnableOutput(controller.IsJoined, controller.IsLeft);
 
@@ -347,8 +334,8 @@ public class Joycon
     public bool IsPrimaryGyro => !IsJoined || Config.GyroLeftHanded == IsLeft;
 
 
-    public bool IsDeviceReady => State > Status.Dropped;
-    public bool IsDeviceError => !IsDeviceReady && State != Status.NotAttached;
+    public bool IsDeviceReady => _state.IsDeviceReady;
+    public bool IsDeviceError => _state.IsDeviceError;
 
 
     public Joycon? Other;
@@ -553,7 +540,7 @@ public class Joycon
         }
         catch
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
             throw;
         }
     }
@@ -597,7 +584,7 @@ public class Joycon
             SetLEDByPlayerNum(PadId);
             SetFeatures();
 
-            State = Status.Attached;
+            State = ControllerStatus.Attached;
 
             DebugPrint("Done with init.", DebugType.Comms);
         }
@@ -608,7 +595,7 @@ public class Joycon
         }
         catch
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
             throw;
         }
     }
@@ -624,12 +611,12 @@ public class Joycon
             bool resetSuccess = Reset();
             if (!resetSuccess)
             {
-                State = Status.AttachError;
+                State = ControllerStatus.AttachError;
             }
         }
         else
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
         }
     }
 
@@ -1005,7 +992,7 @@ public class Joycon
 
     public void Detach(bool close = true, bool keepVirtualPad = false, bool shutdown = true)
     {
-        if (State == Status.NotAttached)
+        if (State == ControllerStatus.NotAttached)
         {
             return;
         }
@@ -1035,7 +1022,7 @@ public class Joycon
             }
         }
 
-        State = Status.NotAttached;
+        State = ControllerStatus.NotAttached;
     }
 
     public void Drop(bool error = false, bool waitThreads = true)
@@ -1044,7 +1031,7 @@ public class Joycon
         // so you have to call AbortCommunicationThreads again with waitThreads to true
         AbortCommunicationThreads(waitThreads);
 
-        State = error ? Status.Errored : Status.Dropped;
+        State = error ? ControllerStatus.Errored : ControllerStatus.Dropped;
     }
 
     private void AbortCommunicationThreads(bool waitThreads = true)
@@ -2053,7 +2040,7 @@ public class Joycon
 
                     if (IsDeviceReady)
                     {
-                        State = Status.MotionDataOk;
+                        State = ControllerStatus.MotionDataOk;
                         timeSinceError.Reset();
                         errorTimerOffsetMs = 0;
                         reconnectAttempts = 0;
@@ -2541,7 +2528,7 @@ public class Joycon
 
     public void SetRumble(float lowFreq, float highFreq, float lowAmplitude, float highAmplitude)
     {
-        if (State <= Status.Attached)
+        if (State <= ControllerStatus.Attached)
         {
             return;
         }
@@ -2827,9 +2814,9 @@ public class Joycon
 
     public class StateChangedEventArgs : EventArgs
     {
-        public Status State { get; }
+        public ControllerStatus State { get; }
 
-        public StateChangedEventArgs(Status state)
+        public StateChangedEventArgs(ControllerStatus state)
         {
             State = state;
         }

@@ -830,7 +830,7 @@ public partial class MainForm : Form
 
     private bool IsCalibrating(Joycon controller)
     {
-        if (controller.State == Joycon.Status.MotionDataOk)
+        if (controller.State == ControllerStatus.MotionDataOk)
         {
             return true;
         }
