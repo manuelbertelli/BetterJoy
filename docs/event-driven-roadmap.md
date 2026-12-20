@@ -100,3 +100,8 @@ Already event-driven: input read (blocking read wakes on report), rumble pump
   (hidapi, ViGEm client, WinForms). Would make the HID path testable in
   isolation and ease a future port. Large, high-risk refactor — deferred past
   8.7.0 on purpose.
+- **`AutoPowerOff` default** (decision deferred): today it defaults to `false`.
+  Consider defaulting to `true` (or coupling it to HidHide): closing the app →
+  controller off is the more expected UX when HidHide hides the device, but
+  `false` keeps the raw controller usable via Steam Input when HidHide is off.
+  Needs a proper test of the no-HidHide path first.
