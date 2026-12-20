@@ -41,6 +41,13 @@ Standing rules for any agent in this repo. Follow them proactively.
   superseded); superseded docs are marked, not deleted.
 - Update the docs in the same change that changes the behavior.
 
+## Issues
+- Every work issue carries a milestone (target release), one type label
+  (`hardening` / `refactor` / `ci` / `feature` / `decision`), and an assignee
+  (`@me`).
+- Commit messages that implement an issue reference it with `(#N)` so GitHub
+  links the commit and its CI run to the issue timeline.
+
 ## Validation and publishing
 - Claim something works only with evidence: a log, a test, or real hardware
   (official Pro Controller, USB and Bluetooth).
