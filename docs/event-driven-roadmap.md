@@ -1,7 +1,7 @@
 # Event-driven roadmap
 
-Status: accepted (living roadmap; 8.7.0 items implemented; 8.7.1 transport
-polish implemented with unit tests, hardware gate pending; 8.8.0 backlog).
+Status: accepted (living roadmap; 8.7.0, 8.7.1 and 8.8.0 released and
+hardware-validated; 8.9.0 next — hexagonal).
 
 Moving BetterJoy to an event-driven design. Priorities tie back to the
 2026-12-19 adversarial code review.
@@ -99,25 +99,25 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
 
 ## Future / not scoped to 8.7.0
 
-- **8.7.1 — transport polish:** implemented in code + unit tests (hardware gate
-  pending in task 032): split `Attach()` into identity-first (`Identify()`
-  handshake/MAC, then `FinishAttach()` report-mode/calibration/LED) so a second
-  transport shows the correct player slot during init (no transient wrong-slot
-  logs/LED), and wait for the native `SetReportMode` ACK before SPI
-  subcommands (hid-nintendo pattern) to avoid the `ReadSPI error` on the first
-  Bluetooth attach and the fallback timeout. See `docs/release-notes-8.7.1.md`.
-- **8.8.0 — hardening batch:** remaining adversarial code review findings
-  (`docs/code-review-8.6.1.md`). 8.7.1 already closed the P1 subset listed in
-  `docs/release-notes-8.7.1.md`; still open: P1-9 (calibration timers / Forms
-  seam) and P2/P3 (pre-existing, not 8.7.x regressions). Candidate classification
-  with release targets: `docs/loop-to-event-audit.md`.
-- **Hexagonal architecture** (idea, not started): extract ports/adapters so the
-  domain (controller lifecycle, mapping) stops depending directly on HID/ViGEm
-  (hidapi, ViGEm client, WinForms). Would make the HID path testable in
-  isolation and ease a future port. Large, high-risk refactor — deferred past
-  8.7.0 on purpose.
-- **`AutoPowerOff` default** (decision deferred): today it defaults to `false`.
-  Consider defaulting to `true` (or coupling it to HidHide): closing the app →
-  controller off is the more expected UX when HidHide hides the device, but
-  `false` keeps the raw controller usable via Steam Input when HidHide is off.
-  Needs a proper test of the no-HidHide path first.
+- **8.7.1 — transport polish (released, hardware-validated):** split `Attach()`
+  into identity-first (`Identify()` handshake/MAC, then `FinishAttach()`
+  report-mode/calibration/LED) so a second transport shows the correct player
+  slot during init (no transient wrong-slot logs/LED), and wait for the native
+  `SetReportMode` ACK before SPI subcommands (hid-nintendo pattern). The
+  USB->BT fallback fails fast on the stale handle and the manager re-opens.
+  Changelog: https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1.
+- **8.8.0 — released (2026-12-20):** P1-9 (calibration countdown as the
+  event-driven `CalibrationCountdown` component; hardware validated) plus CI
+  (`.github/workflows/ci.yml`) and release automation
+  (`.github/workflows/release.yml`). P2/P3 remain in the backlog (pre-existing,
+  not 8.7.x regressions) — see `docs/code-review-8.6.1.md`. Changelog:
+  https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.0.
+- **Hexagonal architecture** (8.9.0 milestone — not started): extract
+  ports/adapters so the domain (controller lifecycle, mapping) stops depending
+  directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Would make the HID
+  path testable in isolation and ease a future port. Large, high-risk
+  refactor — issue #5 in the 8.9.0 milestone.
+- **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
+  coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
+  when HidHide hides the raw device; keep on when HidHide is off for Steam
+  Input; an explicit App.config value still overrides). Implementation deferred.

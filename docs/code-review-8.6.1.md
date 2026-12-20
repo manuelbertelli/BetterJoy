@@ -1,7 +1,7 @@
 # Adversarial code review — pre-8.6.1 (2026-12-19)
 
-Status: implemented (P0 and all P1 except P1-9, which is deferred to 8.8.0;
-P2/P3 deferred to 8.8.0).
+Status: implemented (P0 and all P1 implemented by 8.8.0; P2/P3 remain in the
+backlog).
 
 Method: five parallel read-only reviewers covered all 63 C# files (~11k lines):
 Joycon.cs; lifecycle/config/logging; network/HID/hardware; forms/UI; mapping/
@@ -166,9 +166,15 @@ P1-5, P1-7, P1-8, P1-10, P1-12 and P1-13; each has a red→green test (P1-5 is
 covered by the loopback round-trip, since its startup race is not
 deterministic in unit tests). P1-6 was already fixed before 8.7.1 and P1-11
 was resolved by the 8.7.0 single-flight `ApplyConfig`. Per-finding evidence
-is in `docs/release-notes-8.7.1.md` (single source of truth).
+is in the v8.7.1 GitHub release notes (single source of truth):
+https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1.
 
-**Still open:** P1-9 (calibration timers survive cancellation) is deferred to
-8.8.0 by the release decision; the P2/P3 findings remain in the 8.8.0
-hardening batch. They are pre-existing static-review findings, not regressions
-of the 8.7.x branch.
+**Still open:** the P2/P3 findings remain in the backlog (pre-existing
+static-review findings, not regressions of the 8.7.x branch). P1-9 was
+implemented in 8.8.0 (issue #2: `CalibrationCountdown`, event-driven; hardware
+validated).
+
+**P1-9 status (8.8.0):** the calibration countdown is now an event-driven
+`CalibrationCountdown` component; `Cancel()` disposes the timer, no shared
+state. Validated on hardware (countdown -> motion -> sticks -> completed).
+Changelog: https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.0.
