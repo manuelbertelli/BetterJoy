@@ -184,7 +184,7 @@ public class Joycon
 
     private byte _globalCount;
 
-    private readonly HIDApi.Device _device;
+    private readonly IControllerDevice _device;
     private bool _hasShaked;
 
     public readonly bool IsThirdParty;
@@ -289,7 +289,7 @@ public class Joycon
     public Joycon(
         ILogger? logger,
         MainForm form,
-        HIDApi.Device device,
+        IControllerDevice device,
         string path,
         string serialNum,
         bool isUSB,
@@ -974,7 +974,7 @@ public class Joycon
 
         Log("Powering off.");
 
-        if (!SetHCIState(0x00) && _device.GetErrorCode() != (int)HIDApi.Device.ErrorCode.DeviceNotConnected)
+        if (!SetHCIState(0x00) && _device.GetErrorCode() != IControllerDevice.DeviceNotConnectedErrorCode)
         {
             return false;
         }
@@ -2122,13 +2122,6 @@ public class Joycon
         }
     }
 
-    private static ushort Scale16bitsTo12bits(ushort value)
-    {
-        const float Scale16bitsTo12bits = 4095f / 65535f;
-
-        return (ushort)MathF.Round(value * Scale16bitsTo12bits);
-    }
-
     private void ExtractSticksValues(ReadOnlySpan<byte> reportBuf)
     {
         if (!SticksSupported())
@@ -2136,166 +2129,12 @@ public class Joycon
             return;
         }
 
-        byte reportType = reportBuf[0];
-
-        if (reportType == (byte)InputReportMode.StandardFull)
-        {
-            var offset = IsLeft ? 0 : 3;
-
-            _stickPrecal.X = BitWrangler.Lower3NibblesLittleEndian(reportBuf[6 + offset], reportBuf[7 + offset]);
-            _stickPrecal.Y = BitWrangler.Upper3NibblesLittleEndian(reportBuf[7 + offset], reportBuf[8 + offset]);
-
-            if (IsPro)
-            {
-                _stick2Precal.X = BitWrangler.Lower3NibblesLittleEndian(reportBuf[9], reportBuf[10]);
-                _stick2Precal.Y = BitWrangler.Upper3NibblesLittleEndian(reportBuf[10], reportBuf[11]);
-            }
-        }
-        else if (reportType == (byte)InputReportMode.SimpleHID)
-        {
-            if (IsPro)
-            {
-                // Scale down to 12 bits to match the calibrations datas precision
-                // Invert y axis by substracting from 0xFFFF to match 0x30 reports 
-                _stickPrecal.X = Scale16bitsTo12bits(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[4], reportBuf[5]));
-                _stickPrecal.Y = Scale16bitsTo12bits(BitWrangler.InvertWord(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[6], reportBuf[7])));
-
-                _stick2Precal.X = Scale16bitsTo12bits(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[8], reportBuf[9]));
-                _stick2Precal.Y = Scale16bitsTo12bits(BitWrangler.InvertWord(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[10], (reportBuf[11]))));
-            }
-            else
-            {
-                // Simulate stick data from stick hat data
-
-                int offsetX = 0;
-                int offsetY = 0;
-
-                byte stickHat = reportBuf[3];
-
-                // Rotate the stick hat to the correct stick orientation.
-                // The following table contains the position of the stick hat for each value
-                // Each value on the edges can be easily rotated with a modulo as those are successive increments of 2
-                // (1 3 5 7) and (0 2 4 6)
-                // ------------------
-                // | SL | SYNC | SR |
-                // |----------------|
-                // | 7  |  0   | 1  |
-                // |----------------|
-                // | 6  |  8   | 2  |
-                // |----------------|
-                // | 5  |  4   | 3  |
-                // ------------------
-                if (stickHat < 0x08) // Some thirdparty controller set it to 0x0F instead of 0x08 when centered
-                {
-                    var rotation = IsLeft ? 0x02 : 0x06;
-                    stickHat = (byte)((stickHat + rotation) % 8);
-                }
-
-                switch (stickHat)
-                {
-                    case 0x00: offsetY = _stickCal.YMax; break; // top
-                    case 0x01: offsetX = _stickCal.XMax; offsetY = _stickCal.YMax; break; // top right
-                    case 0x02: offsetX = _stickCal.XMax; break; // right
-                    case 0x03: offsetX = _stickCal.XMax; offsetY = -_stickCal.YMin; break; // bottom right
-                    case 0x04: offsetY = -_stickCal.YMin; break; // bottom
-                    case 0x05: offsetX = -_stickCal.XMin; offsetY = -_stickCal.YMin; break; // bottom left
-                    case 0x06: offsetX = -_stickCal.XMin; break; // left
-                    case 0x07: offsetX = -_stickCal.XMin; offsetY = _stickCal.YMax; break; // top left
-                    case 0x08: default: break; // center
-                }
-
-                _stickPrecal.X = (ushort)(_stickCal.XCenter + offsetX);
-                _stickPrecal.Y = (ushort)(_stickCal.YCenter + offsetY);
-            }
-        }
-        else
-        {
-            throw new NotImplementedException($"Cannot extract sticks values for report {reportType:X}");
-        }
+        (_stickPrecal, _stick2Precal) = ControllerReportDecoder.DecodeSticksRaw(reportBuf, IsLeft, IsPro, _stickCal);
     }
 
     private void ExtractButtonsValues(ReadOnlySpan<byte> reportBuf)
     {
-        byte reportType = reportBuf[0];
-
-        if (reportType == (byte)InputReportMode.StandardFull)
-        {
-            var offset = IsLeft ? 2 : 0;
-
-            _buttons[(int)Button.DpadDown] = (reportBuf[3 + offset] & (IsLeft ? 0x01 : 0x04)) != 0;
-            _buttons[(int)Button.DpadRight] = (reportBuf[3 + offset] & (IsLeft ? 0x04 : 0x08)) != 0;
-            _buttons[(int)Button.DpadUp] = (reportBuf[3 + offset] & 0x02) != 0;
-            _buttons[(int)Button.DpadLeft] = (reportBuf[3 + offset] & (IsLeft ? 0x08 : 0x01)) != 0;
-            _buttons[(int)Button.Home] = (reportBuf[4] & 0x10) != 0;
-            _buttons[(int)Button.Capture] = (reportBuf[4] & 0x20) != 0;
-            _buttons[(int)Button.Minus] = (reportBuf[4] & 0x01) != 0;
-            _buttons[(int)Button.Plus] = (reportBuf[4] & 0x02) != 0;
-            _buttons[(int)Button.Stick] = (reportBuf[4] & (IsLeft ? 0x08 : 0x04)) != 0;
-            _buttons[(int)Button.Shoulder1] = (reportBuf[3 + offset] & 0x40) != 0;
-            _buttons[(int)Button.Shoulder2] = (reportBuf[3 + offset] & 0x80) != 0;
-            _buttons[(int)Button.SR] = (reportBuf[3 + offset] & 0x10) != 0;
-            _buttons[(int)Button.SL] = (reportBuf[3 + offset] & 0x20) != 0;
-
-            if (!IsJoycon)
-            {
-                _buttons[(int)Button.B] = (reportBuf[3] & 0x04) != 0;
-                _buttons[(int)Button.A] = (reportBuf[3] & 0x08) != 0;
-                _buttons[(int)Button.X] = (reportBuf[3] & 0x02) != 0;
-                _buttons[(int)Button.Y] = (reportBuf[3] & 0x01) != 0;
-
-                _buttons[(int)Button.Shoulder21] = (reportBuf[3] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder22] = (reportBuf[3] & 0x80) != 0;
-
-                _buttons[(int)Button.Stick2] = (reportBuf[4] & 0x04) != 0;
-            }
-        }
-        else if (reportType == (byte)InputReportMode.SimpleHID)
-        {
-            _buttons[(int)Button.Home] = (reportBuf[2] & 0x10) != 0;
-            _buttons[(int)Button.Capture] = (reportBuf[2] & 0x20) != 0;
-            _buttons[(int)Button.Minus] = (reportBuf[2] & 0x01) != 0;
-            _buttons[(int)Button.Plus] = (reportBuf[2] & 0x02) != 0;
-            _buttons[(int)Button.Stick] = (reportBuf[2] & (IsLeft ? 0x04 : 0x08)) != 0;
-
-            if (!IsJoycon)
-            {
-                byte stickHat = reportBuf[3];
-
-                _buttons[(int)Button.DpadDown] = stickHat == 0x03 || stickHat == 0x04 || stickHat == 0x05;
-                _buttons[(int)Button.DpadRight] = stickHat == 0x01 || stickHat == 0x02 || stickHat == 0x03;
-                _buttons[(int)Button.DpadUp] = stickHat == 0x07 || stickHat == 0x00 || stickHat == 0x01;
-                _buttons[(int)Button.DpadLeft] = stickHat == 0x05 || stickHat == 0x06 || stickHat == 0x07;
-
-                _buttons[(int)Button.B] = (reportBuf[1] & 0x01) != 0;
-                _buttons[(int)Button.A] = (reportBuf[1] & 0x02) != 0;
-                _buttons[(int)Button.X] = (reportBuf[1] & 0x08) != 0;
-                _buttons[(int)Button.Y] = (reportBuf[1] & 0x04) != 0;
-
-                _buttons[(int)Button.Shoulder1] = (reportBuf[1] & 0x10) != 0;
-                _buttons[(int)Button.Shoulder2] = (reportBuf[1] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder21] = (reportBuf[1] & 0x20) != 0;
-                _buttons[(int)Button.Shoulder22] = (reportBuf[1] & 0x80) != 0;
-
-                _buttons[(int)Button.Stick2] = (reportBuf[2] & 0x08) != 0;
-            }
-            else
-            {
-                _buttons[(int)Button.DpadDown] = (reportBuf[1] & (IsLeft ? 0x02 : 0x04)) != 0;
-                _buttons[(int)Button.DpadRight] = (reportBuf[1] & (IsLeft ? 0x08 : 0x01)) != 0;
-                _buttons[(int)Button.DpadUp] = (reportBuf[1] & (IsLeft ? 0x04 : 0x02)) != 0;
-                _buttons[(int)Button.DpadLeft] = (reportBuf[1] & (IsLeft ? 0x01 : 0x08)) != 0;
-
-                _buttons[(int)Button.Shoulder1] = (reportBuf[2] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder2] = (reportBuf[2] & 0x80) != 0;
-
-                _buttons[(int)Button.SR] = (reportBuf[1] & 0x20) != 0;
-                _buttons[(int)Button.SL] = (reportBuf[1] & 0x10) != 0;
-            }
-        }
-        else
-        {
-            throw new NotImplementedException($"Cannot extract buttons values for report {reportType:X}");
-        }
+        ControllerReportDecoder.DecodeButtons(reportBuf, IsJoycon, IsLeft, _buttons);
     }
 
     private void ProcessButtonsAndSticks(ReadOnlySpan<byte> reportBuf)

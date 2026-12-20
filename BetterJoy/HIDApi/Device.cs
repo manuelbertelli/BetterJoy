@@ -1,21 +1,19 @@
+using BetterJoy.Controller;
 using System;
 using System.Runtime.InteropServices;
 
 namespace BetterJoy.HIDApi;
 
-public sealed class Device : IDisposable
+/// <summary>
+/// hidapi adapter for <see cref="IControllerDevice"/> (ADR-005): the concrete
+/// transport behind the domain/HID boundary.
+/// </summary>
+public sealed class Device : IControllerDevice
 {
     private IntPtr _deviceHandle;
     private bool _disposed;
 
     public bool IsValid => _deviceHandle != IntPtr.Zero;
-
-    public enum ErrorCode
-    {
-        Success = 0,
-        UnknownFailure = -1,
-        DeviceNotConnected = 0x0000048F
-    }
 
     private Device(IntPtr deviceHandle)
     {

@@ -112,11 +112,17 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
   (`.github/workflows/release.yml`). P2/P3 remain in the backlog (pre-existing,
   not 8.7.x regressions) — see `docs/code-review-8.6.1.md`. Changelog:
   https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1.
-- **Hexagonal architecture** (8.9.0 milestone — not started): extract
+- **Hexagonal architecture** (8.9.0 milestone — in progress): extract
   ports/adapters so the domain (controller lifecycle, mapping) stops depending
   directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Would make the HID
   path testable in isolation and ease a future port. Large, high-risk
   refactor — issue #5 in the 8.9.0 milestone.
+  - **Slice 1 (domain/HID boundary) — done:** see
+    `docs/adr-005-hexagonal-hid-boundary.md`. Introduced the `IControllerDevice`
+    port (`HIDApi.Device` is now the hidapi adapter; `Joycon` depends only on
+    the port) and the pure `ControllerReportDecoder` (report bytes → buttons and
+    raw stick axes), covered by `ControllerReportDecoderTests`. Remaining slices
+    (read loop, mapping, lifecycle and WinForms ports) stay under issue #5.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam
