@@ -1,6 +1,6 @@
 # BetterJoy
 
-Community-improved line (v8.7.x — 8.7.1 pre-release) of the **BetterJoy** (MIT) Nintendo Switch
+Community-improved line (v8.7.x — 8.9.0-rc1) of the **BetterJoy** (MIT) Nintendo Switch
 controller mapper for Windows, built on the community LTS line
 ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5 + upstream
@@ -28,6 +28,7 @@ recalibration.
 | Reconnect (8.7.0) | Silent controller blocked the receive thread forever | Timed read (`_dropAfterMs`) feeds `NoData` to the watchdog; upstream `d3xMachina` `941729f` ported (`f8e70b7`) |
 | Transport polish + hardening (8.7.1) | Wrong-slot LED/log on secondary transport, first-BT `ReadSPI error`, P1 subset of `docs/code-review-8.6.1.md` | Identify-first `Identify()`/`FinishAttach()`, native `SetReportMode` ACK before calibration, plus P1 fixes with red→green tests; hardware-validated (released `v8.7.1`) — https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1 |
 | Calibration hardening + CI (8.8.1) | Calibration timers survived cancellation (shared `_count`/`_countDown` state) | Event-driven `CalibrationCountdown` (owns its timer/count; `Cancel()` disposes the timer), hardware-validated; CI + release automation with zip verification — https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1 |
+| Hexagonal architecture (8.9.0) | Domain (lifecycle/mapping/decoding) coupled directly to hidapi/ViGEm/WinForms; HID path untestable in isolation | Ports/adapters (`IControllerDevice`, `ControllerTransport`, `ControllerOutputMapper`, `ControllerStateMachine`, `IControllerView`) + pure `ControllerReportDecoder`; 121 characterization tests; Pro Controller hardware-validated (USB + BT) — ADR-005, ADR-006, `docs/hardware-validation-8.9.0.md` |
 
 Calibration validation on real hardware: measured min/max vs the chip's
 prediction with ≤4% error (see `docs/latency-baseline.md`).
@@ -104,13 +105,14 @@ classification per release: `docs/loop-to-event-audit.md`).
 - `docs/loop-to-event-audit.md` — A (already event-driven) / B (candidates + target release)
 - `docs/code-review-8.6.1.md` — adversarial review and status of P0/P1/P2/P3 findings
 - `docs/development-environment.md` — canonical build/test environment and gotchas
-- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0)
+- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0-rc1)
+- `docs/hardware-validation-8.9.0.md` — hardware coverage matrix for the 8.9.0 hexagonal refactor
 - `docs/release-notes-8.6.0.md` — 8.6.0 release notes
 - `docs/release-notes-8.7.0.md` — 8.7.0 release notes (event-driven lifecycle, native shutdown, rumble 0x10, reconnect)
-- 8.7.1 and 8.8.1 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
+- 8.7.1, 8.8.1 and 8.9.0-rc1 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
 - `docs/rumble-audit-vs-hid-nintendo.md` — rumble audit vs the Linux `hid-nintendo` driver
 - `docs/rumble-freeze-investigation.md` — rumble-induced freeze investigation (closed/fixed)
-- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md`, `docs/adr-004-event-driven-controller-lifecycle.md` — decisions
+- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md`, `docs/adr-004-event-driven-controller-lifecycle.md`, `docs/adr-005-hexagonal-hid-boundary.md`, `docs/adr-006-controller-lifecycle-domain.md` — decisions
 - `AGENTS.md` — working agreement for contributors/agents
 
 (The superseded park/adopt design note is kept for history only and is
