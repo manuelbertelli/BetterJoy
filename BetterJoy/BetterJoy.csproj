@@ -103,7 +103,7 @@
 		<Error Condition="!Exists('$(PublishDir)')" Text="PublishDir '$(PublishDir)' does not exist!" />
 
 		<!-- Create the ZIP file with bsdtar (built into Windows 10+) or zip. -->
-		<Exec Condition="'$(OS)' == 'Windows_NT'" Command="tar -a -c -f &quot;$(PublishDir)$(ZipFileName)&quot; -C &quot;$(PublishDir)&quot; --exclude=$(MSBuildProjectName).pdb --exclude=$(ZipFileName) ." />
+		<Exec Condition="'$(OS)' == 'Windows_NT'" WorkingDirectory="$(PublishDir)" Command="tar -a -c -f &quot;$(PublishDir)$(ZipFileName)&quot; --exclude=$(MSBuildProjectName).pdb --exclude=$(ZipFileName) *" />
 		<Exec Condition="'$(OS)' != 'Windows_NT'" Command="zip -r '$(PublishDir)$(ZipFileName)' '$(PublishDir)' -x '$(MSBuildProjectName).pdb' '$(ZipFileName)'" />
 
 		<Message Text="Zipped publish output to $(PublishDir)$(ZipFileName)" Importance="high" />
