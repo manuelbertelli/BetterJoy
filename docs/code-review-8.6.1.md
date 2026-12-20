@@ -157,3 +157,11 @@ Batch 1 (P0-1..P0-6) applied 2026-12-19: DS4 `Neutral` state; park after the
 thread join; config re-applied to parked and adopted outputs; zero-MAC no
 longer parks/dedupes (identity is null); `_currentState` reset in `Connect`;
 2 s rumble suppression (also armed in `ConnectViGEm`). P0-7 documented only.
+
+**P1/P2/P3 → deferred to the 8.8.0 hardening batch.** They are pre-existing
+static-review findings, not regressions of the 8.7.0 branch; 8.7.0 ships with
+them open. Resolved incidentally by 8.7.0 work: P1-11 (ApplyConfig overlap →
+event-driven item 4), P2-19 (HID enumeration off the UI thread → item 5),
+P1-6 (Madgwick `norm == 0f` guard already present). Still open at release:
+P1-1 (MacAddress as dictionary key), P1-5 (UdpServer startup race), and the
+rest of P1/P2/P3.

@@ -1,8 +1,8 @@
-# Release notes — BetterJoy 8.7.0 (DRAFT)
+# Release notes — BetterJoy 8.7.0
 
-**Status: DRAFT — in progress, not tagged/released.** Branch `8.7.0`,
+**Status: final — released as `v8.7.0` (2026-12-19).** Branch `8.7.0`,
 built from `master` @ 164edf6. This file records what changed and what was
-validated on real hardware so it is not lost while the release is open.
+validated on real hardware.
 
 ## Highlights
 
@@ -131,12 +131,23 @@ validated on real hardware so it is not lost while the release is open.
 - LED experiments: without `0x30` the player LEDs chase forever; without
   `0x38` the Home LED stays off.
 
-## Pending (before the release)
+## Deferred to 8.8.0 — hardening backlog
 
-- Tag / rebuild the release artifacts for 8.7.0 (not done yet).
-- Validate item 2 on hardware (rumble, HomeLEDOn config change, shutdown,
-  BT↔USB switch).
-- Roadmap item 3 (reconnect/watchdog events) — assessed and left as-is for
-  now: `timeSinceError` is a per-transport time threshold inside the read loop
-  (USB 1.5 s / BT 3 s) and `_attachFailures` is a 30 s loop-protection window;
-  turning them into events would add state rather than remove it.
+The adversarial code review (`docs/code-review-8.6.1.md`) **P1/P2/P3** items are
+**not** blockers for 8.7.0: they are pre-existing static-review findings, not
+regressions of this branch. They become the 8.8.0 hardening batch:
+
+- **P1** (~13 items, High): MacAddress `InlineArray` dictionary key,
+  thread-entry rethrow, notification-loop try/catch, DSU packet bounds,
+  UdpServer startup race, stick-calibration sanity, etc.
+- **P2** (~22 items, Medium): motion-timing gap, AHRS sample period, pairing
+  sync, parked-pad TTL, config validation, etc.
+- **P3** (~13 items, Low/cleanup): N64 octagon, DSU details, dead code, etc.
+
+Resolved incidentally in 8.7.0: P1-11 (ApplyConfig overlap → item 4),
+P2-19 (HID enumeration off the UI thread → item 5), P1-6 (Madgwick norm guard
+already present).
+
+Also deferred: the `AutoPowerOff` default decision (see roadmap "Future").
+Roadmap item 3 (events instead of the Stopwatch watchdog) was assessed and left
+as-is; the upstream silent-controller reconnect fix (`941729f`) was ported.

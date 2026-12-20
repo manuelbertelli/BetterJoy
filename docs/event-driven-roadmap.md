@@ -95,6 +95,11 @@ Already event-driven: input read (blocking read wakes on report), rumble pump
 
 ## Future / not scoped to 8.7.0
 
+- **8.8.0 — hardening batch:** the adversarial code review's P1/P2/P3 items
+  (`docs/code-review-8.6.1.md`, ~48 findings, pre-existing, not 8.7.0
+  regressions). P1: MacAddress `InlineArray` dictionary key, thread-entry
+  rethrow, notification-loop try/catch, DSU packet bounds, UdpServer startup
+  race, etc. P2/P3 as listed in the review. 8.7.0 ships with them open.
 - **Hexagonal architecture** (idea, not started): extract ports/adapters so the
   domain (controller lifecycle, mapping) stops depending directly on HID/ViGEm
   (hidapi, ViGEm client, WinForms). Would make the HID path testable in
