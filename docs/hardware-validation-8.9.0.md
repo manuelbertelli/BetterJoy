@@ -1,6 +1,6 @@
 # Hardware validation — 8.9.0 (hexagonal refactor, issue #5)
 
-Status: draft (checklist ready; awaiting Pro Controller USB + Bluetooth validation)
+Status: implemented (Pro Controller USB + Bluetooth and rumble validated 2026-12-20; gyro/Joy-Con/retro/third-party remain test-only)
 
 Coverage record for the hexagonal refactor shipped in 8.9.0 (#5). The refactor
 is behavior-preserving (verbatim moves) and covered by 121 characterization
@@ -12,9 +12,11 @@ Bluetooth).
 
 | Path | Validation |
 |---|---|
-| Pro Controller — USB | pending hardware |
-| Pro Controller — Bluetooth | pending hardware |
-| Pro Controller — USB↔BT switch | pending hardware |
+| Pro Controller — USB | hardware-validated (2026-12-20) |
+| Pro Controller — Bluetooth | hardware-validated (2026-12-20) |
+| Pro Controller — USB↔BT switch | hardware-validated (2026-12-20) |
+| Rumble (XInput + DS4) | hardware-validated (2026-12-20) |
+| Gyro (mouse / sliders / reset_mouse) | test-only (not exercised on hardware) |
 | Joy-Con — join/split, single-horizontal | test-only (no hardware available) |
 | N64 / SNES / NES / Famicom | test-only (no hardware available) |
 | Third-party (custom VID/PID) | test-only (no hardware available) |
@@ -38,8 +40,19 @@ Run in order; note `ok` or the failure + the last log block for each.
 
 ## Result
 
-- All items green → set this doc `Status: implemented` and record the log.
-- Any failure → set this doc `Status: blocked` and record the failing item + log.
+- ✅ **USB↔BT switch** — several cycles OK. `Could not connect. (set report mode)`
+  once per USB→BT fallback is the documented ADR-004 fail-fast (not a regression).
+- ✅ **Rumble** — no connect burst in the first 2s; in-game rumble OK (XInput + DS4).
+- ✅ **Attach** — calibration dump + player LED / report mode / Home light applied
+  on every connect.
+- ✅ **Power-off + watchdog** — Home-hold power-off (HCI 0x00) and reconnect OK.
+- ✅ **Report pipeline** — `LogDebug.txt` (DebugType=all) showed raw sticks
+  streaming and `Pipeline latency (read->submit) ms: avg=0.01`.
+- ⚠️ **Not exercised:** gyro-mouse / `reset_mouse`, Joy-Con, retro, third-party.
+
+Rapid USB↔BT switching can leave the controller "dead" until an app relaunch:
+pre-existing loop-protection (`MaxAttachFailures` 3/30s) plus the ADR-004 "arrived
+does not re-fire" behavior. Reproduced and confirmed not a regression of this refactor.
 
 ## Build / test (for reference)
 
@@ -49,4 +62,6 @@ Run in order; note `ok` or the failure + the last log block for each.
 
 ## Evidence
 
-- (to be filled after the hardware run — log excerpt or link to the release note)
+- Manual run 2026-12-20 (official Pro Controller, USB + Bluetooth).
+- Verbose log observed in `BetterJoy/bin/Release/net11.0-windows/LogDebug.txt`
+  (DebugType=all): raw sticks + `Pipeline latency (read->submit) ms: avg=0.01`.
