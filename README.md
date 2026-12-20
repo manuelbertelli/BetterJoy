@@ -27,7 +27,7 @@ recalibration.
 | Rumble 0x10 (8.7.0) | `EnableVibration` flood / input freeze under heavy rumble | Native rumble-only report `0x10`, 50 ms cadence, dedupe + keep-latest queue; validated USB + BT (`docs/release-notes-8.7.0.md`) |
 | Reconnect (8.7.0) | Silent controller blocked the receive thread forever | Timed read (`_dropAfterMs`) feeds `NoData` to the watchdog; upstream `d3xMachina` `941729f` ported (`f8e70b7`) |
 | Transport polish + hardening (8.7.1) | Wrong-slot LED/log on secondary transport, first-BT `ReadSPI error`, P1 subset of `docs/code-review-8.6.1.md` | Identify-first `Identify()`/`FinishAttach()`, native `SetReportMode` ACK before calibration, plus P1 fixes with red→green tests; hardware-validated (released `v8.7.1`) — https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1 |
-| Calibration hardening + CI (8.8.0) | Calibration timers survived cancellation (shared `_count`/`_countDown` state) | Event-driven `CalibrationCountdown` (owns its timer/count; `Cancel()` disposes the timer), hardware-validated; CI + release automation with zip verification — https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.0 |
+| Calibration hardening + CI (8.8.1) | Calibration timers survived cancellation (shared `_count`/`_countDown` state) | Event-driven `CalibrationCountdown` (owns its timer/count; `Cancel()` disposes the timer), hardware-validated; CI + release automation with zip verification — https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1 |
 
 Calibration validation on real hardware: measured min/max vs the chip's
 prediction with ≤4% error (see `docs/latency-baseline.md`).
@@ -104,10 +104,10 @@ classification per release: `docs/loop-to-event-audit.md`).
 - `docs/loop-to-event-audit.md` — A (already event-driven) / B (candidates + target release)
 - `docs/code-review-8.6.1.md` — adversarial review and status of P0/P1/P2/P3 findings
 - `docs/development-environment.md` — canonical build/test environment and gotchas
-- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.0, 8.9.0)
+- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0)
 - `docs/release-notes-8.6.0.md` — 8.6.0 release notes
 - `docs/release-notes-8.7.0.md` — 8.7.0 release notes (event-driven lifecycle, native shutdown, rumble 0x10, reconnect)
-- 8.7.1 and 8.8.0 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
+- 8.7.1 and 8.8.1 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
 - `docs/rumble-audit-vs-hid-nintendo.md` — rumble audit vs the Linux `hid-nintendo` driver
 - `docs/rumble-freeze-investigation.md` — rumble-induced freeze investigation (closed/fixed)
 - `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md`, `docs/adr-004-event-driven-controller-lifecycle.md` — decisions

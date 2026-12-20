@@ -1,6 +1,6 @@
 # BetterJoy issue triage
 
-Status: accepted (triage snapshot; 8.7.1 and 8.8.0 decisions are recorded in
+Status: accepted (triage snapshot; 8.7.1 and 8.8.1 decisions are recorded in
 the GitHub Release notes: https://github.com/manuelbertelli/BetterJoy/releases).
 
 Sources: [Davidobot/BetterJoy](https://github.com/Davidobot/BetterJoy) (597
@@ -15,7 +15,7 @@ open issues). Mapping to the project's 3 targets.
 | [#1063](https://github.com/Davidobot/BetterJoy/issues/1063) | Sticks do not reach the maximum on the positive axis (X/Y) | Partial: deadzone/range/anti-deadzone config exists; validate symmetric range |
 | [#588](https://github.com/Davidobot/BetterJoy/issues/588) | Center of the 2 sticks pointing up/right | Check user/factory calibration reading |
 | [#754](https://github.com/Davidobot/BetterJoy/issues/754) | No calibration outside Cemu | Fork added a "Calibrate" button — audit coverage |
-| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Configurable stick scale factor (StickScalingFactor) | Upstream commit 461f5f8 **is not** in the fork's line — evaluated in 8.8.0 (issue #4): rejected (invented parameter; `StickRange` already covers the adaptation) |
+| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Configurable stick scale factor (StickScalingFactor) | Upstream commit 461f5f8 **is not** in the fork's line — evaluated in 8.8.1 (issue #4): rejected (invented parameter; `StickRange` already covers the adaptation) |
 | [#1062](https://github.com/Davidobot/BetterJoy/issues/1062) | Stick drift | Configurable deadzone in the fork |
 
 **Action (Phase 4):** factory calibration via SPI (subcommand 0x10) per stick,
@@ -56,5 +56,5 @@ immediate submission per report, high-priority thread, no GC on the hot path.
 ## Out of scope for the first milestone
 
 Support for third-party/knock-off controllers (#419, #646, #557), gyro→mouse
-(#198), new controllers (N64 already in the fork; evaluated in 8.8.0, issue #4 —
+(#198), new controllers (N64 already in the fork; evaluated in 8.8.1, issue #4 —
 no port needed), rewriting the UI.

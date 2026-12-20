@@ -1,6 +1,6 @@
 # Adversarial code review — pre-8.6.1 (2026-12-19)
 
-Status: implemented (P0 and all P1 implemented by 8.8.0; P2/P3 remain in the
+Status: implemented (P0 and all P1 implemented by 8.8.1; P2/P3 remain in the
 backlog).
 
 Method: five parallel read-only reviewers covered all 63 C# files (~11k lines):
@@ -171,10 +171,10 @@ https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1.
 
 **Still open:** the P2/P3 findings remain in the backlog (pre-existing
 static-review findings, not regressions of the 8.7.x branch). P1-9 was
-implemented in 8.8.0 (issue #2: `CalibrationCountdown`, event-driven; hardware
+implemented in 8.8.1 (issue #2: `CalibrationCountdown`, event-driven; hardware
 validated).
 
-**P1-9 status (8.8.0):** the calibration countdown is now an event-driven
+**P1-9 status (8.8.1):** the calibration countdown is now an event-driven
 `CalibrationCountdown` component; `Cancel()` disposes the timer, no shared
 state. Validated on hardware (countdown -> motion -> sticks -> completed).
-Changelog: https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.0.
+Changelog: https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1.

@@ -1,6 +1,6 @@
 # Event-driven roadmap
 
-Status: accepted (living roadmap; 8.7.0, 8.7.1 and 8.8.0 released and
+Status: accepted (living roadmap; 8.7.0, 8.7.1 and 8.8.1 released and
 hardware-validated; 8.9.0 next — hexagonal).
 
 Moving BetterJoy to an event-driven design. Priorities tie back to the
@@ -106,12 +106,12 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
   `SetReportMode` ACK before SPI subcommands (hid-nintendo pattern). The
   USB->BT fallback fails fast on the stale handle and the manager re-opens.
   Changelog: https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.7.1.
-- **8.8.0 — released (2026-12-20):** P1-9 (calibration countdown as the
+- **8.8.1 — released (2026-12-20):** P1-9 (calibration countdown as the
   event-driven `CalibrationCountdown` component; hardware validated) plus CI
   (`.github/workflows/ci.yml`) and release automation
   (`.github/workflows/release.yml`). P2/P3 remain in the backlog (pre-existing,
   not 8.7.x regressions) — see `docs/code-review-8.6.1.md`. Changelog:
-  https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.0.
+  https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1.
 - **Hexagonal architecture** (8.9.0 milestone — not started): extract
   ports/adapters so the domain (controller lifecycle, mapping) stops depending
   directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Would make the HID
