@@ -54,6 +54,11 @@ per-transport time threshold inside the read loop (USB 1.5 s / BT 3 s) and
 would add state rather than remove it, and would need hardware validation;
 proposal is to keep it for a later release.
 
+Note: upstream `d3xMachina` `941729f` (ported in 8.7.0) fixed a related bug —
+the receive loop used to block forever on a silent controller. It now reads
+with the `_dropAfterMs` timeout and feeds `NoData` into the same watchdog. The
+"events instead of Stopwatch" refactor itself is still deferred.
+
 ## 4. Config/ApplyConfig: single-flight event — **implemented (8.7.0)**
 
 The `async void` config handlers race (old `UdpServer.Stop()` disposes the new
