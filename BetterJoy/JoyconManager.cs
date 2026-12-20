@@ -506,7 +506,6 @@ public class JoyconManager
             controller.Drop(false, false);
         }
 
-        Joycon? fallback = null;
         ControllerSession? session = null;
 
         // Non-Joycon: logical session (ADR-004). The virtual pad belongs to the
@@ -528,7 +527,6 @@ public class JoyconManager
                 {
                     controller.UnsubscribeFeedback();
                     session.Active = null;
-                    fallback = session.Bt ?? session.Usb; // remaining transport, if any
                 }
             }
         }
@@ -563,20 +561,12 @@ public class JoyconManager
         var name = controller.GetControllerName();
         _logger?.Log($"[P{controller.PadId + 1}] {name} disconnected.");
 
-        if (fallback != null)
+        // The other transport (usually Bluetooth) re-enumerates on its own a
+        // moment after the cable is pulled, which fires the normal "device
+        // arrived" notification and reconnects through this same session. Until
+        // then the pad stays plugged but neutral.
+        if (session != null && session.Active == null)
         {
-            // Re-open the other transport (Bluetooth usually stays connected
-            // while the USB cable is in). A fresh handle avoids the stale
-            // read-interrupt state that made a resumed handle fail its first
-            // write; the session keeps the pad and slot stable.
-            _logger?.Log(
-                $"[P{fallback.PadId + 1}] {fallback.GetControllerName()} switched to the other transport.",
-                LogLevel.Info);
-            OnDeviceConnected(fallback.Path, fallback.SerialNumber, fallback.Type, fallback.IsUSB, fallback.IsThirdParty);
-        }
-        else if (session != null && session.Active == null)
-        {
-            // No transport left: neutralize the pad (it stays plugged).
             session.OutXbox.UpdateInput(default);
             session.OutDs4.UpdateInput(OutputControllerDualShock4InputState.Neutral);
         }
