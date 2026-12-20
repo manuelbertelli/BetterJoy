@@ -59,9 +59,23 @@ function Ensure-ViGEmNativeDlls {
     Write-Host 'ViGEmClient.dll (x86/x64) extracted from the fork git history.'
 }
 
+function Ensure-DriverInstallers {
+    $viGEmBus = 'dist\Drivers\ViGEmBus_1.22.0_x64_x86_arm64.exe'
+    $hidHide  = 'dist\Drivers\HidHide_1.5.230_x64.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path $viGEmBus) | Out-Null
+    if (-not (Test-Path $viGEmBus)) {
+        Invoke-WebRequest 'https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe' -OutFile $viGEmBus
+    }
+    if (-not (Test-Path $hidHide)) {
+        Invoke-WebRequest 'https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe' -OutFile $hidHide
+    }
+    Write-Host 'Driver installers (ViGEmBus, HidHide) provisioned.'
+}
+
 Write-Host '== Ensuring native binaries =='
 Ensure-HidApiDlls
 Ensure-ViGEmNativeDlls
+Ensure-DriverInstallers
 
 Write-Host '== Building local NuGet feeds =='
 New-Item -ItemType Directory -Force -Path 'thirdparty\ViGEm.NET\bin' | Out-Null
