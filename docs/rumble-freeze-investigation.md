@@ -15,6 +15,24 @@ Reproduced on **both transports (Bluetooth and USB cable)** — so it is not a
 Bluetooth bandwidth issue; it points at the code path (send thread / pause /
 lock).
 
+## Log evidence (`D:\BJ870-queue`, DebugType=all)
+
+- `Pipeline latency (read->submit) ms: avg=0.01..0.06 p95=0.09` — **processing
+  a report is near-free**; the virtual pad is not the bottleneck.
+- `Report gap` (time between two input reports read by the receive thread) is
+  normally ~14 ms but jumps to **200–1425 ms** exactly while the rumble
+  feedback floods:
+  - `Rumble data Received: XInput` up to **~160/s** (game/ViGEm feedback);
+  - `Subcommand 48 sent` (EnableVibration) up to **~80/s** (10 ms gate);
+  - big gaps only appear in those seconds; outside them gaps are ~44 ms.
+- The controller is on **Bluetooth** in this log (`Using Bluetooth`).
+
+So: the receive thread is NOT slow (it processes in ~0.01 ms); the input
+reports simply arrive late while we flood the controller with rumble
+subcommands. `SendCommands` / `SetRumble` / `RumbleQueue` are byte-identical
+to v8.6.0 (`SendRumbleIntervalMs = 10`), so the flood rate is the same as the
+8.6.0 baseline — the lag may pre-exist. Confirmed next by bisect.
+
 ## Facts checked (2026-12-19)
 
 - The event-driven rumble pump (`_rumbleSignal` semaphore, `Wait(50)`) is
