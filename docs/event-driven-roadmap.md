@@ -87,3 +87,11 @@ re-entry guard and an `IsDisposed` check.
 
 Already event-driven: input read (blocking read wakes on report), rumble pump
 (semaphore), HID notification loop (channel), DSU server (async/channels).
+
+## Future / not scoped to 8.7.0
+
+- **Hexagonal architecture** (idea, not started): extract ports/adapters so the
+  domain (controller lifecycle, mapping) stops depending directly on HID/ViGEm
+  (hidapi, ViGEm client, WinForms). Would make the HID path testable in
+  isolation and ease a future port. Large, high-risk refactor — deferred past
+  8.7.0 on purpose.

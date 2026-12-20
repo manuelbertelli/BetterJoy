@@ -66,6 +66,20 @@ validated on real hardware so it is not lost while the release is open.
   list enumerates on `Task.Run` and updates the list back on the UI thread
   (`Load` + refresh button), with a re-entry guard.
 
+### Rumble (hid-nintendo parity)
+
+- Rumble updates now use the native **rumble-only output report `0x10`**
+  (no subcommand, no ACK) instead of re-sending `EnableVibration (0x48)` on
+  every update — the same change the Linux `hid-nintendo` driver made to stop
+  disconnects/IMU gaps under heavy rumble. `EnableVibration` is still sent
+  once at init (`SetFeatures`).
+- Cadence raised 10 ms → **50 ms** (`JC_RUMBLE_PERIOD_MS`), **dedupe** of
+  unchanged values, and **keep-latest** queue coalescing — fixes the input
+  freeze/stutter under heavy rumble. *Pending hardware validation
+  (`D:\BJ870-rumble`).*
+- See `docs/rumble-audit-vs-hid-nintendo.md` and
+  `docs/rumble-freeze-investigation.md`.
+
 ### From the 8.6.x line (since v8.6.0)
 
 - Steam-style persistent virtual pad: the virtual pad survives reconnects and
@@ -93,6 +107,7 @@ validated on real hardware so it is not lost while the release is open.
 - `docs/adr-004-event-driven-controller-lifecycle.md`
 - `docs/event-driven-roadmap.md` (items 1, 2, 4, 5, 6; item 3 assessed)
 - `docs/code-review-8.6.1.md`
+- `docs/rumble-audit-vs-hid-nintendo.md`, `docs/rumble-freeze-investigation.md`
 
 ## Validated on hardware (official Pro Controller)
 
@@ -111,6 +126,5 @@ validated on real hardware so it is not lost while the release is open.
   now: `timeSinceError` is a per-transport time threshold inside the read loop
   (USB 1.5 s / BT 3 s) and `_attachFailures` is a 30 s loop-protection window;
   turning them into events would add state rather than remove it.
-- **Open bug (investigating):** with rumble active, input freezes in the last
-  direction/command — reported on the `BJ870-nopled` experiment build.
-  See `docs/rumble-freeze-investigation.md`.
+- Validate the rumble fix on hardware (USB + BT): no input freeze/stutter under
+  heavy rumble, and rumble still starts/stops correctly.

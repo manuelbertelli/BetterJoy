@@ -1,6 +1,7 @@
 # Rumble: audit vs `hid-nintendo` (Linux kernel driver)
 
-Status: **analysis / open** — feeds the rumble-freeze investigation.
+Status: **P0 + P1 implemented (commit 0d37872), pending hardware validation on
+USB and Bluetooth** — feeds the rumble-freeze investigation.
 
 Canonical reference: Linux kernel `drivers/hid/hid-nintendo.c` (the Nintendo
 Pro Controller driver). Key commit: **"HID: nintendo: improve rumble
@@ -88,5 +89,7 @@ not adding control, and it aligns with the native driver path (ADR-003:
 
 ## Decision gate
 
-Implement P0 + P1 (+P2/P3 as follow-ups), build a test binary, and validate on
-the real Pro Controller over USB **and** Bluetooth before marking anything done.
+Implemented P0 + P1 (P3 was already in place: `SetFeatures()` sends
+`EnableVibration` once at init). P2 (zero-countdown stop) left for later.
+Validate on the real Pro Controller over USB **and** Bluetooth before marking
+anything done. Test build: `D:\BJ870-rumble`.
