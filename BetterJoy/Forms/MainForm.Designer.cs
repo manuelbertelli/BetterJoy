@@ -423,7 +423,7 @@ namespace BetterJoy.Forms
             MinimumSize = new System.Drawing.Size(0, 430);
             Name = "MainForm";
             StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            Text = "BetterJoy 8.6";
+            Text = "BetterJoy";
             FormClosing += MainForm_FormClosing;
             Load += MainForm_Load;
             Resize += MainForm_Resize;
