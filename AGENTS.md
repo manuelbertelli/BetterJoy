@@ -1,44 +1,48 @@
-# AGENTS.md — Working agreement for this repository
+# AGENTS.md — Working agreement
 
-Standing rules for any agent working in this repo (BetterJoy 8.6+, community
-line on top of the d3xMachina/s5bug LTS). The user asked that these rules be
-followed proactively, without having to ask one by one.
+Standing rules for any agent in this repo. Follow them proactively.
 
-## Before ANY release, push or tag
-1. `git fetch --all` and compare with upstream (`d3xmachina/master`,
-   `s5bug/master`, `upstream/master`). If upstream moved, rebase/integrate
-   BEFORE publishing.
-2. Run build + tests (`dotnet test tests/BetterJoy.Tests`).
-3. Make sure the artifacts (zips) were produced from the committed code.
+## Language
+- Everything committed to this repository — code, comments, docs, commit
+  messages, task files — is written in **English**. Conversation with the user may
+  be in any language; the repository itself is English-only. Never ship
+  non-English content.
 
-## Before claiming an optimization or "there is nothing else to improve"
-1. Cross-check against the canonical references: `hid-nintendo` (Linux
-   kernel), dekuNukem (spi_flash_notes, bluetooth_hid_notes), the upstream
-   itself.
-2. Measure before/after (latency logs, gaps, CPU) and report the number.
-3. Never change a parameter without evidence (thread priority, timeouts,
-   gains): the ADR-003 rule is to **remove compensations**, not to stack them.
-4. Deliver a **ranked list** of the remaining opportunities (impact, effort,
-   risk) instead of stopping at the first "it works".
+## Authorization
+- Publishing to GitHub — push, pull request, issue, wiki, release, tag — needs
+  the user's explicit, unambiguous approval for that specific action: state the
+  exact GitHub action and wait for a clear "yes"; never act on implied consent.
+  Local edits and commits in this working tree are free.
 
-## Code principles (ADR-003)
-- Documented native path > compensation (retry/keepalive/timer).
-- Commands on **events/transitions**, not timers.
-- Controller parameters (calibration, deadzone, range) are **read from the
-  chip**; adaptation gains (e.g. RumbleStrength) are explicit and configurable.
-- `Shutdown(reason)` is the shutdown event (app close via `AutoPowerOff`, Home
-  1.5s, inactivity): it logs the reason and calls `PowerOff()` — the native
-  `SetHCIState 0x00` command. No manual LED clearing.
-- Every protocol bug fix gets a regression test when possible.
+## Before any release, push or tag
+1. Sync with upstream and integrate its moves before publishing.
+2. Build and tests green.
+3. Artifacts produced from the committed code.
+4. Documentation is consistent and current.
 
-## Validation
-- Only claim something works with evidence: log, test, or the user on real
-  hardware (official Pro Controller, USB and BT).
-- At the end of each phase, update `docs/` (ADR, latency, audit) and the
-  README; record real pending items.
+## Code
+- Prefer the documented native path over compensation (retries, timers).
+- Drive commands on events/transitions, not polling loops. A blocking read or a
+  queue/channel drain is already event-driven — leave it as is.
+- Read controller parameters from the device; make any gain explicit and
+  configurable.
+- Shutdown uses the native power-off command; never hand-clear the LEDs.
+- Cross-check against the canonical references and measure before/after before
+  claiming an improvement or "nothing left to do"; never change a parameter
+  without evidence.
 
-## Publishing
-- Builds stay out of git (Release assets); the repo keeps source + docs.
-- Version and notes in `docs/release-notes-*.md`; annotated tag `vX.Y.Z`.
-- SAC: binaries are unsigned; the future signing plan is the SignPath
-  Foundation (see README).
+## Tests
+- Fixes start with a failing test that reproduces the bug, then the fix, then green.
+- A finding that does not reproduce in a test is "invalid / already fixed", not "fixed".
+
+## Documentation
+- Single source of truth: each fact lives in one place; the other files link to it.
+- Every design/analysis doc has a Status line (draft → accepted → implemented →
+  superseded); superseded docs are marked, not deleted.
+- Update the docs in the same change that changes the behavior.
+
+## Validation and publishing
+- Claim something works only with evidence: a log, a test, or real hardware
+  (official Pro Controller, USB and Bluetooth).
+- Keep builds out of git; ship release notes and an annotated tag.
+- Track pending work as issues; run build and tests automatically.
