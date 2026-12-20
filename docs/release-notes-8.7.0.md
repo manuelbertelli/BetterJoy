@@ -131,8 +131,8 @@ Two formats (choose as appropriate):
 
 | File | Requirement | When to use |
 |---|---|---|
-| `BetterJoy-8.7.0-win-x64.zip` (~10.5 MB) | .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`) | Recommended: compatible with Smart App Control |
-| `BetterJoy-8.7.0-win-x64-selfcontained.zip` (~83.4 MB) | none | "Download and run" on machines without SAC |
+| `BetterJoy-8.7.0-win-x64.zip` (~10.6 MB) | .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`) | Recommended: compatible with Smart App Control |
+| `BetterJoy-8.7.0-win-x64-selfcontained.zip` (~85.8 MB) | none | "Download and run" on machines without SAC |
 
 Both include the drivers (`Drivers\ViGEmBus...` and `Drivers\HidHide...`) and
 the `NOTICE`. Full installation in `README.md`.
