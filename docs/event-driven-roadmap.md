@@ -96,6 +96,12 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
 
 ## Future / not scoped to 8.7.0
 
+- **8.7.1 — transport polish:** split `Attach()` into identity-first
+  (`Identify()` handshake/MAC, then `FinishAttach()` report-mode/calibration/LED)
+  so a second transport shows the correct player slot during init (no transient
+  wrong-slot logs/LED), and wait for the first input report before SPI
+  subcommands (hid-nintendo pattern) to avoid the `ReadSPI error` on the first
+  Bluetooth attach.
 - **8.8.0 — hardening batch:** the adversarial code review's P1/P2/P3 items
   (`docs/code-review-8.6.1.md`, ~48 findings, pre-existing, not 8.7.0
   regressions). P1: MacAddress `InlineArray` dictionary key, thread-entry

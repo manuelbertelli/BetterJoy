@@ -19,6 +19,9 @@ validated on real hardware.
   - **The active transport leaves** → re-open the other transport. Opening
     the BT HID device is what makes the controller re-enumerate and answer
     again; the "arrived" notification does not fire by itself (verified).
+  - **Bluetooth arrives while USB is connected** → the BT transport registers
+    as the dormant transport of the same session (no phantom second player
+    slot) and is re-opened when the USB leaves.
 - Removed the old state bookkeeping: `_parkedOutputs`, `ParkViGEm()`,
   `AdoptOutputs()`, the dedupe/replace block and `PadId` inheritance.
 - State machine consolidated on `StateChanged`: a removed device is marked
