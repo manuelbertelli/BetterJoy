@@ -508,6 +508,7 @@ public class JoyconManager
         controller.StateChanged -= OnControllerStateChanged;
 
         ControllerSession? session = null;
+        Joycon? fallback = null;
 
         // Non-Joycon: logical session (ADR-004). The virtual pad belongs to the
         // session, so Detach must not unplug it; switch to the other transport.
@@ -528,6 +529,7 @@ public class JoyconManager
                 {
                     controller.UnsubscribeFeedback();
                     session.Active = null;
+                    fallback = session.Bt ?? session.Usb; // remaining transport, if any
                 }
             }
         }
@@ -562,11 +564,18 @@ public class JoyconManager
         var name = controller.GetControllerName();
         _logger?.Log($"[P{controller.PadId + 1}] {name} disconnected.");
 
-        // The other transport (usually Bluetooth) re-enumerates on its own a
-        // moment after the cable is pulled, which fires the normal "device
-        // arrived" notification and reconnects through this same session. Until
-        // then the pad stays plugged but neutral.
-        if (session != null && session.Active == null)
+        if (fallback != null)
+        {
+            // React to the transport-left event by re-opening the other
+            // transport (Bluetooth usually stays connected while the USB cable
+            // is in). Opening its HID device is what makes the controller
+            // re-enumerate and answer again after the USB→BT switch.
+            _logger?.Log(
+                $"[P{fallback.PadId + 1}] {fallback.GetControllerName()} switched to the other transport.",
+                LogLevel.Info);
+            OnDeviceConnected(fallback.Path, fallback.SerialNumber, fallback.Type, fallback.IsUSB, fallback.IsThirdParty);
+        }
+        else if (session != null && session.Active == null)
         {
             session.OutXbox.UpdateInput(default);
             session.OutDs4.UpdateInput(OutputControllerDualShock4InputState.Neutral);
