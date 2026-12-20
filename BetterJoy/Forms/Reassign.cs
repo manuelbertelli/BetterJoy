@@ -1,6 +1,7 @@
 using BetterJoy.Controller;
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using WindowsInput.Events;
 using WindowsInput.Events.Sources;
@@ -144,19 +145,27 @@ public partial class Reassign : Form
 
         string val = Settings.Value(key);
 
-        if (val == "0")
-        {
-            control.Text = string.Empty;
-        }
-        else
-        {
-            var type =
-                    val.StartsWith("act_") ? typeof(ButtonAction) :
-                    val.StartsWith("joy_") ? typeof(Joycon.Button) :
-                    val.StartsWith("key_") ? typeof(KeyCode) : typeof(ButtonCode);
+        control.Text = ParseDisplayName(val) ?? string.Empty;
+    }
 
-            control.Text = Enum.GetName(type, int.Parse(val.AsSpan(4)));
+    internal static string? ParseDisplayName(string? val)
+    {
+        if (string.IsNullOrEmpty(val) || val == "0")
+        {
+            return null;
         }
+
+        var type =
+                val.StartsWith("act_") ? typeof(ButtonAction) :
+                val.StartsWith("joy_") ? typeof(Joycon.Button) :
+                val.StartsWith("key_") ? typeof(KeyCode) : typeof(ButtonCode);
+
+        if (!int.TryParse(val.AsSpan(4), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+        {
+            return null;
+        }
+
+        return Enum.GetName(type, parsed);
     }
 
     private void btn_apply_Click(object sender, EventArgs e)

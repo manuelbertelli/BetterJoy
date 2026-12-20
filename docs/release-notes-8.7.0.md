@@ -1,6 +1,6 @@
 # Release notes — BetterJoy 8.7.0
 
-**Status: final — released as `v8.7.0` (2026-12-19).** Branch `8.7.0`,
+Status: implemented (released as `v8.7.0`, 2026-12-19). Branch `8.7.0`,
 built from `master` @ 164edf6. This file records what changed and what was
 validated on real hardware.
 

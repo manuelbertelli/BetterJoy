@@ -1,6 +1,6 @@
 # Rumble-induced input freeze — investigation notes (8.7.0)
 
-Status: **closed — fixed** (commit `0d37872`; validated by the user on real
+Status: implemented (closed — fixed; commit `0d37872`; validated by the user on real
 hardware). Reported by the user on the `BJ870-nopled` experiment build (base
 `1eb393f`, with the player-LED subcommand disabled). Root cause and fix:
 `docs/rumble-audit-vs-hid-nintendo.md`.

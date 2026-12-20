@@ -75,14 +75,27 @@ public class StickLimitsCalibration
             throw new ArgumentException($"{nameof(StickLimitsCalibration)} expects 6 values, got {values.Length}.");
         }
 
+        // A zeroed/corrupted calibration used to give zero divisors (dx / 0 ->
+        // NaN) on the receive thread. The six values are travel offsets around
+        // the centre (not absolute axis limits): every offset must be positive
+        // and the centre must keep both ends of travel inside the 12-bit range.
+        // Keep the neutral default (2048 everywhere): centre - min = 0 and
+        // centre + max = 4096, hence the inclusive 0..4096 ADC span.
+        bool valid =
+            values[0] > 0 && values[1] > 0 && values[4] > 0 && values[5] > 0 &&
+            values[2] >= values[4] && values[2] <= 4096 - values[0] &&
+            values[3] >= values[5] && values[3] <= 4096 - values[1];
+
+        ReadOnlySpan<ushort> effective = valid ? values : _defaultCalibration;
+
 #pragma warning disable IDE0055 // Disable formatting
         _isLeft = isLeft;
-        XMax    = values[0];
-        YMax    = values[1];
-        XCenter = values[2];
-        YCenter = values[3];
-        XMin    = values[4];
-        YMin    = values[5];
+        XMax    = effective[0];
+        YMax    = effective[1];
+        XCenter = effective[2];
+        YCenter = effective[3];
+        XMin    = effective[4];
+        YMin    = effective[5];
 #pragma warning restore IDE0055
     }
 

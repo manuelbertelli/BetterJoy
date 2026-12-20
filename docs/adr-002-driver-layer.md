@@ -1,6 +1,6 @@
 # ADR-002 — Virtual driver layer and HID access (Model C)
 
-**Status:** accepted (2026-12-19)
+Status: accepted (2026-12-19)
 **Context:** ViGEmBus was archived in Nov 2023 (trademark conflict, see
 [EOL statement](https://docs.nefarius.at/projects/ViGEm/End-of-Life/)); its
 successor, VirtualPad (Nefarius.VirtualPad.Runtime), is still in pre-release.

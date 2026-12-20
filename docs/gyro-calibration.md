@@ -1,5 +1,7 @@
 # Gyro centering (#374) — investigation
 
+Status: accepted (investigation; no code bug found).
+
 Report: gyro "fails to center" — diagonal movement when spinning the controller
 flat on a table, slow horizontal drift when static (original and third-party,
 Bluetooth and USB).

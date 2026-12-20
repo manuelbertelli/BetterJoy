@@ -1,5 +1,7 @@
 # How Steam Input solves BetterJoy's 3 problems
 
+Status: accepted (comparative analysis).
+
 Comparative analysis between the Steam Input architecture and that of BetterJoy v7.1
 (Davidobot upstream), focused on the 3 reported problems: asymmetric stick,
 disconnect/reconnect loop, and input lag. Sources cited at the end.

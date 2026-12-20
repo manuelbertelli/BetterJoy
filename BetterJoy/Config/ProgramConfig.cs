@@ -15,7 +15,7 @@ public class ProgramConfig : Config
 
     public ProgramConfig(ILogger logger) : base(logger) { }
 
-    public ProgramConfig(ProgramConfig config) : base(config._logger)
+    public ProgramConfig(ProgramConfig config) : base(config)
     {
         UseHIDHide = config.UseHIDHide;
         HIDHideAlwaysOn = config.HIDHideAlwaysOn;

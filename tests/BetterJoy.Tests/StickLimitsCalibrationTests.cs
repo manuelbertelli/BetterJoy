@@ -74,4 +74,23 @@ public class StickLimitsCalibrationTests
         Assert.Equal(2048, cal.XMin);
         Assert.Equal(2048, cal.YMin);
     }
+
+    [Fact]
+    public void FromBytes_ZeroedBytes_DoesNotProduceNaN()
+    {
+        var cal = StickLimitsCalibration.FromLeftStickCalibrationBytes(new byte[9]);
+
+        Assert.True(cal.XMax > 0);
+        Assert.True(cal.YMax > 0);
+        Assert.True(cal.XMin > 0);
+        Assert.True(cal.YMin > 0);
+
+        float dx = 0f - cal.XCenter;
+        float dy = 0f - cal.YCenter;
+        float normalizedX = dx / (dx > 0 ? cal.XMax : cal.XMin);
+        float normalizedY = dy / (dy > 0 ? cal.YMax : cal.YMin);
+
+        Assert.True(float.IsFinite(normalizedX));
+        Assert.True(float.IsFinite(normalizedY));
+    }
 }

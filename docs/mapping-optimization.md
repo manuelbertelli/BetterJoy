@@ -1,5 +1,8 @@
 # Mapping pipeline — simplification candidates (ranked)
 
+Status: accepted (done items implemented; remaining candidates deferred, see
+`docs/loop-to-event-audit.md`).
+
 Scope: the path `HID report → Joycon processing → MapToXbox360Input/MapToDualShock4Input
 → OutputController* (ViGEm) → SubmitReport`. Goal: fewer indirections and less
 work per report, keeping the mapping as direct as possible. Event-driven where

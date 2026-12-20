@@ -1,5 +1,8 @@
 # Event-driven roadmap
 
+Status: accepted (living roadmap; 8.7.0 items implemented; 8.7.1 transport
+polish implemented with unit tests, hardware gate pending; 8.8.0 backlog).
+
 Moving BetterJoy to an event-driven design. Priorities tie back to the
 2026-12-19 adversarial code review.
 
@@ -96,17 +99,18 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
 
 ## Future / not scoped to 8.7.0
 
-- **8.7.1 — transport polish:** split `Attach()` into identity-first
-  (`Identify()` handshake/MAC, then `FinishAttach()` report-mode/calibration/LED)
-  so a second transport shows the correct player slot during init (no transient
-  wrong-slot logs/LED), and wait for the first input report before SPI
+- **8.7.1 — transport polish:** implemented in code + unit tests (hardware gate
+  pending in task 032): split `Attach()` into identity-first (`Identify()`
+  handshake/MAC, then `FinishAttach()` report-mode/calibration/LED) so a second
+  transport shows the correct player slot during init (no transient wrong-slot
+  logs/LED), and wait for the native `SetReportMode` ACK before SPI
   subcommands (hid-nintendo pattern) to avoid the `ReadSPI error` on the first
-  Bluetooth attach.
-- **8.8.0 — hardening batch:** the adversarial code review's P1/P2/P3 items
-  (`docs/code-review-8.6.1.md`, ~48 findings, pre-existing, not 8.7.0
-  regressions). P1: MacAddress `InlineArray` dictionary key, thread-entry
-  rethrow, notification-loop try/catch, DSU packet bounds, UdpServer startup
-  race, etc. P2/P3 as listed in the review. 8.7.0 ships with them open.
+  Bluetooth attach and the fallback timeout. See `docs/release-notes-8.7.1.md`.
+- **8.8.0 — hardening batch:** remaining adversarial code review findings
+  (`docs/code-review-8.6.1.md`). 8.7.1 already closed the P1 subset listed in
+  `docs/release-notes-8.7.1.md`; still open: P1-9 (calibration timers / Forms
+  seam) and P2/P3 (pre-existing, not 8.7.x regressions). Candidate classification
+  with release targets: `docs/loop-to-event-audit.md`.
 - **Hexagonal architecture** (idea, not started): extract ports/adapters so the
   domain (controller lifecycle, mapping) stops depending directly on HID/ViGEm
   (hidapi, ViGEm client, WinForms). Would make the HID path testable in

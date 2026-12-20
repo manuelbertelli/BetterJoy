@@ -1,6 +1,7 @@
 using BetterJoy.Controller;
 using BetterJoy.Controller.Mapping;
 using BetterJoy.Logging;
+using BetterJoy.Threading;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -57,6 +58,8 @@ public class UdpServer
     private uint _serverId;
     private Socket? _udpSock;
 
+    public int LocalPort => (_udpSock?.LocalEndPoint as IPEndPoint)?.Port ?? 0;
+
     private readonly ILogger? _logger;
 
     public UdpServer(ILogger? logger, IList<Joycon> p)
@@ -104,7 +107,7 @@ public class UdpServer
         UdpUtils.CalculateCrc32(packetBuffer, packetBuffer.Slice(8, 4));
     }
 
-    private static bool CheckIncomingValidity(Span<byte> localMsg, out int currIdx)
+    internal static bool CheckIncomingValidity(Span<byte> localMsg, out int currIdx)
     {
         currIdx = 0;
 
@@ -154,7 +157,7 @@ public class UdpServer
         return true;
     }
 
-    private static PendingReply? ProcessIncoming(Span<byte> localMsg, SocketAddress clientSocketAddress)
+    internal static PendingReply? ProcessIncoming(Span<byte> localMsg, SocketAddress clientSocketAddress)
     {
         PendingReply? pendingReply = null;
 
@@ -178,11 +181,18 @@ public class UdpServer
             }
             case (uint)RequestType.DsucListPorts:
             {
-                // Requested information on gamepads - return MAC address
+                // Requested information on gamepads - return MAC address.
+                // The count is a 4-byte field after the message type: a
+                // CRC-valid datagram can still be too short (20..23 bytes).
+                if (localMsg.Length - currIdx < 4)
+                {
+                    break;
+                }
+
                 var numPadRequests = BitConverter.ToInt32(localMsg.Slice(currIdx, 4));
                 currIdx += 4;
 
-                if (numPadRequests > 0 && numPadRequests + currIdx <= localMsg.Length)
+                if (numPadRequests > 0 && numPadRequests <= localMsg.Length - currIdx)
                 {
                     var padsRequested = localMsg.Slice(currIdx, numPadRequests);
 
@@ -195,7 +205,7 @@ public class UdpServer
             }
             case (uint)RequestType.DsucPadData:
             {
-                if (currIdx + 8 <= localMsg.Length)
+                if (localMsg.Length - currIdx >= 8)
                 {
                     var regFlags = localMsg[currIdx++];
                     var idToReg = localMsg[currIdx++];
@@ -253,12 +263,21 @@ public class UdpServer
             {
                 // server stopping, ignore
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (SocketException)
             {
                 if (!token.IsCancellationRequested)
                 {
                     ResetUDPSocket();
                 }
+            }
+            catch (Exception e) when (!token.IsCancellationRequested)
+            {
+                // One malformed datagram must never kill the receive loop.
+                _logger?.Log("Error processing a UDP datagram; continuing.", e, LogLevel.Warning);
             }
         }
     }
@@ -680,22 +699,25 @@ public class UdpServer
             }
         );
 
+        // Tasks check Running on entry: set it before scheduling them so they
+        // can never observe false and return without processing.
+        Running = true;
+
         _receiveTask = Task.Run(
             async () =>
             {
                 try
                 {
-                    await RunReceive(_ctsTransfers.Token);
+                    await ThreadBoundary.SafeRunAsync(
+                        () => RunReceive(_ctsTransfers.Token),
+                        _logger,
+                        "Task UDP receive error."
+                    );
                     _logger?.Log("Task UDP receive finished.", LogLevel.Debug);
                 }
                 catch (OperationCanceledException) when (_ctsTransfers.IsCancellationRequested)
                 {
                     _logger?.Log("Task UDP receive canceled.", LogLevel.Debug);
-                }
-                catch (Exception e)
-                {
-                    _logger?.Log("Task UDP receive error.", e);
-                    throw;
                 }
             }
         );
@@ -706,23 +728,21 @@ public class UdpServer
             {
                 try
                 {
-                    await RunSend(_ctsTransfers.Token);
+                    await ThreadBoundary.SafeRunAsync(
+                        () => RunSend(_ctsTransfers.Token),
+                        _logger,
+                        "Task UDP send error."
+                    );
                     _logger?.Log("Task UDP send finished.", LogLevel.Debug);
                 }
                 catch (OperationCanceledException) when (_ctsTransfers.IsCancellationRequested)
                 {
                     _logger?.Log("Task UDP send canceled.", LogLevel.Debug);
                 }
-                catch (Exception e)
-                {
-                    _logger?.Log("Task UDP send error.", e);
-                    throw;
-                }
             }
         );
         _logger?.Log("Task UDP send started.", LogLevel.Debug);
 
-        Running = true;
         _logger?.Log($"Motion server started on {ip}:{port}.");
     }
 
@@ -835,7 +855,7 @@ public class UdpServer
         }
     }
 
-    private abstract class PendingReply : IPendingData
+    internal abstract class PendingReply : IPendingData
     {
         public readonly SocketAddress Client;
 

@@ -1,6 +1,6 @@
 # BetterJoy
 
-Community-improved line (v8.6.1) of the **BetterJoy** (MIT) Nintendo Switch
+Community-improved line (v8.7.x — 8.7.1 pre-release) of the **BetterJoy** (MIT) Nintendo Switch
 controller mapper for Windows, built on the community LTS line
 ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5 + upstream
@@ -22,6 +22,11 @@ recalibration.
 | Rumble | Much stronger than native; queue polled (200×/s even idle); probe burst on connect | Configurable gain `RumbleStrength` (default 0.5), **event-driven** queue, and suppression of the Windows/ViGEm motor probe in the first 2s — connection and shutdown stay **silent** |
 | Latency | — | Pipeline instrumentation: read→submit ≈ **0.02 ms** (p95); see `docs/latency-baseline.md` |
 | Drivers | HIDGuardian dead (broke Bluetooth, #943) | HidHide (replacement already in the LTS base; kept) |
+| Event-driven lifecycle (8.7.0) | USB/BT transports could create a phantom second pad/slot | One `ControllerSession` per MAC owns the pad and slot; USB/BT switch reuses it (dormant BT while USB is active), teardown driven by `StateChanged` — ADR-004 and `docs/release-notes-8.7.0.md` |
+| Native shutdown (8.7.0) | Manual LED clearing / shutdown only over Bluetooth | Native `SetHCIState 0x00` on app close (`AutoPowerOff`), Home hold or inactivity, over **USB and Bluetooth**; controller/LEDs go dark by themselves |
+| Rumble 0x10 (8.7.0) | `EnableVibration` flood / input freeze under heavy rumble | Native rumble-only report `0x10`, 50 ms cadence, dedupe + keep-latest queue; validated USB + BT (`docs/release-notes-8.7.0.md`) |
+| Reconnect (8.7.0) | Silent controller blocked the receive thread forever | Timed read (`_dropAfterMs`) feeds `NoData` to the watchdog; upstream `d3xMachina` `941729f` ported (`f8e70b7`) |
+| Transport polish + hardening (8.7.1) | Wrong-slot LED/log on secondary transport, first-BT `ReadSPI error`, P1 subset of `docs/code-review-8.6.1.md` | Identify-first `Identify()`/`FinishAttach()`, native `SetReportMode` ACK before calibration, plus P1 fixes with red→green tests; hardware gate pending — `docs/release-notes-8.7.1.md` |
 
 Calibration validation on real hardware: measured min/max vs the chip's
 prediction with ≤4% error (see `docs/latency-baseline.md`).
@@ -59,6 +64,9 @@ prediction with ≤4% error (see `docs/latency-baseline.md`).
 
 ## Build (developer)
 
+Environment prerequisites and gotchas (SDK path, admin for `dotnet test`): see
+`docs/development-environment.md`.
+
 ```powershell
 # dependencies: git, .NET SDK 11 (scripts/bootstrap-build.ps1 uses
 # %LOCALAPPDATA%\Microsoft\dotnet if installed via dotnet-install)
@@ -78,25 +86,34 @@ WindowsInput 6.6.0) are built from the submodules.
 
 ## Documentation
 
+**Living backlog and release targets:** `docs/event-driven-roadmap.md` (candidate
+classification per release: `docs/loop-to-event-audit.md`).
+
 - `docs/steam-input-analysis.md` — how Steam handles calibration/visibility/reconnection/latency
 - `docs/hid-access-models.md` — exclusive vs shared vs hybrid (Model C)
 - `docs/issue-triage.md` — bug → upstream/fork issue map
+- `docs/issue-sweep.md` — old BetterJoy issues vs our fixes (coverage map)
 - `docs/latency-baseline.md` — measurements and real-hardware validation
 - `docs/security-audit.md` — audit of every component used
 - `docs/polling-audit.md` — polling/spin sweep (fixed + candidates)
 - `docs/audit-ranked-8.6.md` — ranked remaining opportunities
-- `docs/issue-sweep.md` — old BetterJoy issues vs our fixes (coverage map)
 - `docs/gyro-calibration.md` — gyro centering (#374) investigation
 - `docs/low-battery.md` — low battery / reconnect storm investigation
-- `docs/virtual-pad-persistence.md` — Steam-style virtual pad persistence + USB/BT dedupe
 - `docs/mapping-optimization.md` — mapping pipeline simplification candidates
-- docs/issue-sweep.md — old BetterJoy issues vs our fixes (coverage map)
-- docs/gyro-calibration.md — gyro centering (#374) investigation
-- docs/low-battery.md — low battery / reconnect storm investigation
-- docs/virtual-pad-persistence.md — Steam-style virtual pad persistence + USB/BT dedupe
-- docs/mapping-optimization.md — mapping pipeline simplification candidates
-- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md` — decisions
+- `docs/loop-to-event-audit.md` — A (already event-driven) / B (candidates + target release)
+- `docs/code-review-8.6.1.md` — adversarial review and status of P0/P1/P2/P3 findings
+- `docs/development-environment.md` — canonical build/test environment and gotchas
+- `docs/event-driven-roadmap.md` — event-driven plan for 8.7.0, 8.7.1 and 8.8.0
+- `docs/release-notes-8.6.0.md` — 8.6.0 release notes
+- `docs/release-notes-8.7.0.md` — 8.7.0 release notes (event-driven lifecycle, native shutdown, rumble 0x10, reconnect)
+- `docs/release-notes-8.7.1.md` — 8.7.1 draft notes (transport polish, P1 hardening, upstream sync)
+- `docs/rumble-audit-vs-hid-nintendo.md` — rumble audit vs the Linux `hid-nintendo` driver
+- `docs/rumble-freeze-investigation.md` — rumble-induced freeze investigation (closed/fixed)
+- `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md`, `docs/adr-004-event-driven-controller-lifecycle.md` — decisions
 - `AGENTS.md` — working agreement for contributors/agents
+
+(The superseded park/adopt design note is kept for history only and is
+intentionally not listed as current documentation.)
 
 ## Smart App Control (Windows 11)
 

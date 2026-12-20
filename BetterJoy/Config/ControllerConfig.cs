@@ -46,7 +46,7 @@ public class ControllerConfig : Config
 
     public ControllerConfig(ILogger? logger) : base(logger) { }
 
-    public ControllerConfig(ControllerConfig config) : base(config._logger)
+    public ControllerConfig(ControllerConfig config) : base(config)
     {
         LowFreq = config.LowFreq;
         HighFreq = config.HighFreq;

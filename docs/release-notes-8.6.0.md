@@ -1,5 +1,7 @@
 # Release notes — BetterJoy 8.6.0 (improved community line)
 
+Status: implemented (released as v8.6.0).
+
 Fork of the LTS line ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5) with fixes
 validated on real hardware (official Pro Controller, USB and Bluetooth).

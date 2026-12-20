@@ -7,6 +7,7 @@ using BetterJoy.HIDApi.Exceptions;
 using BetterJoy.HIDApi.Native;
 using BetterJoy.Logging;
 using BetterJoy.Network;
+using BetterJoy.Threading;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -81,14 +82,19 @@ public class JoyconManager
     // Parse the Bluetooth HID serial into the canonical MAC identity (the same
     // value the active USB transport reports via the device-info subcommand).
     // The serial lists the MAC bytes reversed; see Joycon.GetMAC().
-    private static string? BtIdentity(string serial)
+    internal static string? BtIdentity(string serial)
     {
+        if (serial.Length < 12)
+        {
+            return null;
+        }
+
         try
         {
             MacAddress mac = default;
             Span<byte> macBytes = mac;
 
-            for (var n = 0; n < macBytes.Length && n * 2 + 1 < serial.Length; n++)
+            for (var n = 0; n < macBytes.Length; n++)
             {
                 macBytes[n] = Convert.ToByte(serial.Substring(n * 2, 2), 16);
             }
@@ -102,6 +108,22 @@ public class JoyconManager
         {
             return null;
         }
+    }
+
+    // Before a full attach the transport may already belong to a logical
+    // session (same MAC seen on the other transport). Reuse that session's
+    // player slot so the LED/logs do not use a transient index.
+    internal static int ResolvePadId(
+        string? identity,
+        IReadOnlyDictionary<string, ControllerSession> sessions,
+        int fallbackIndex)
+    {
+        if (identity != null && sessions.TryGetValue(identity, out var session))
+        {
+            return session.PadId;
+        }
+
+        return fallbackIndex;
     }
 
     // Close a transport's HID handle without shutting the controller down (it
@@ -187,17 +209,16 @@ public class JoyconManager
             {
                 try
                 {
-                    await ProcessDevicesNotifications(_ctsDevicesNotifications.Token);
+                    await ThreadBoundary.SafeRunAsync(
+                        () => ProcessDevicesNotifications(_ctsDevicesNotifications.Token),
+                        _logger,
+                        "Task devices notification error."
+                    );
                     _logger?.Log("Task devices notification finished.", LogLevel.Debug);
                 }
                 catch (OperationCanceledException) when (_ctsDevicesNotifications.IsCancellationRequested)
                 {
                     _logger?.Log("Task devices notification canceled.", LogLevel.Debug);
-                }
-                catch (Exception e)
-                {
-                    _logger?.Log("Task devices notification error.", e);
-                    throw;
                 }
             }
         );
@@ -228,47 +249,47 @@ public class JoyconManager
 
     private async Task ProcessDevicesNotifications(CancellationToken token)
     {
-        var channelReader = _channelDeviceNotifications.Reader;
+        await NotificationLoop.ProcessAsync(
+            _channelDeviceNotifications.Reader,
+            HandleDeviceNotification,
+            _logger,
+            token
+        );
+    }
 
-        while (await channelReader.WaitToReadAsync(token))
+    private void HandleDeviceNotification(DeviceNotification job)
+    {
+        switch (job.Notification)
         {
-            while (channelReader.TryRead(out var job))
+            case DeviceNotification.Type.Connected:
             {
-                token.ThrowIfCancellationRequested();
-
-                switch (job.Notification)
-                {
-                    case DeviceNotification.Type.Connected:
-                    {
-                        var deviceInfos = (DeviceInfo)job.Data;
-                        OnDeviceConnected(deviceInfos);
-                        break;
-                    }
-                    case DeviceNotification.Type.Disconnected:
-                    {
-                        var deviceInfos = (DeviceInfo)job.Data;
-                        OnDeviceDisconnected(deviceInfos);
-                        break;
-                    }
-                    case DeviceNotification.Type.ForceDisconnected:
-                    {
-                        var deviceIdentifier = (ControllerIdentifier)job.Data;
-                        OnDeviceDisconnected(deviceIdentifier);
-                        break;
-                    }
-                    case DeviceNotification.Type.Errored:
-                    {
-                        var deviceIdentifier = (ControllerIdentifier)job.Data;
-                        OnDeviceErrored(deviceIdentifier);
-                        break;
-                    }
-                    case DeviceNotification.Type.VirtualControllerErrored:
-                    {
-                        var deviceIdentifier = (ControllerIdentifier)job.Data;
-                        OnVirtualControllerErrored(deviceIdentifier);
-                        break;
-                    }
-                }
+                var deviceInfos = (DeviceInfo)job.Data;
+                OnDeviceConnected(deviceInfos);
+                break;
+            }
+            case DeviceNotification.Type.Disconnected:
+            {
+                var deviceInfos = (DeviceInfo)job.Data;
+                OnDeviceDisconnected(deviceInfos);
+                break;
+            }
+            case DeviceNotification.Type.ForceDisconnected:
+            {
+                var deviceIdentifier = (ControllerIdentifier)job.Data;
+                OnDeviceDisconnected(deviceIdentifier);
+                break;
+            }
+            case DeviceNotification.Type.Errored:
+            {
+                var deviceIdentifier = (ControllerIdentifier)job.Data;
+                OnDeviceErrored(deviceIdentifier);
+                break;
+            }
+            case DeviceNotification.Type.VirtualControllerErrored:
+            {
+                var deviceIdentifier = (ControllerIdentifier)job.Data;
+                OnVirtualControllerErrored(deviceIdentifier);
+                break;
             }
         }
     }
@@ -384,8 +405,8 @@ public class JoyconManager
         // mint a phantom extra player slot).
         if (!isUSB && type is not (Joycon.ControllerType.JoyconLeft or Joycon.ControllerType.JoyconRight))
         {
-            var identity = BtIdentity(serial);
-            if (identity != null && _sessions.TryGetValue(identity, out var existing) && existing.Active != null)
+            var btIdentity = BtIdentity(serial);
+            if (btIdentity != null && _sessions.TryGetValue(btIdentity, out var existing) && existing.Active != null)
             {
                 // Hide the raw BT device from Windows/Steam while USB is active.
                 Program.AddDeviceToBlocklist(device);
@@ -413,7 +434,6 @@ public class JoyconManager
 
         var index = GetControllerIndex(type);
         var name = Joycon.GetControllerName(type);
-        _logger?.Log($"[P{index + 1}] {name} connected.");
 
         // Add controller to block-list for HidHide
         Program.AddDeviceToBlocklist(device);
@@ -431,19 +451,57 @@ public class JoyconManager
         );
         controller.StateChanged += OnControllerStateChanged;
 
-        // Connect device straight away
+        ControllerSession? session = null;
+        string? identity = null;
+        bool reusedSession = false;
+        bool registeredSession = false;
+
+        // Identify first (USB handshake + MAC), resolve the logical session and
+        // its PadId, then finish the attach (report mode, calibration, LED).
+        // This keeps the secondary transport from logging/LED-ing a wrong slot.
         try
         {
-            controller.Attach();
+            controller.Identify();
+
+            if (!controller.IsJoycon)
+            {
+                identity = IdentityOf(controller);
+
+                if (identity != null && _sessions.TryGetValue(identity, out var existing))
+                {
+                    session = existing;
+                    reusedSession = true;
+                    controller.Controller = session;
+                }
+                else
+                {
+                    session = controller.Controller;
+                    if (identity != null)
+                    {
+                        _sessions[identity] = session;
+                        registeredSession = true;
+                    }
+                }
+
+                controller.PadId = ResolvePadId(identity, _sessions, index);
+            }
+
+            controller.FinishAttach();
         }
         catch (Exception e)
         {
-            _logger?.Log($"[P{index + 1}] Could not connect.", e);
+            if (registeredSession && identity != null)
+            {
+                _sessions.Remove(identity);
+            }
+
+            _logger?.Log($"[P{controller.PadId + 1}] Could not connect.", e);
             _attachFailures[path] = (failure.Failures + 1, Stopwatch.GetTimestamp());
             return;
         }
 
         _attachFailures.Remove(path);
+        _logger?.Log($"[P{controller.PadId + 1}] {name} connected.");
 
         // Logical session by MAC: one ControllerSession per physical controller,
         // shared across its USB and Bluetooth transports (ADR-004). Joycons keep
@@ -451,22 +509,15 @@ public class JoyconManager
         var isActive = true;
         if (!controller.IsJoycon)
         {
-            var identity = IdentityOf(controller);
-            ControllerSession session;
-
-            if (identity != null && _sessions.TryGetValue(identity, out var existing))
+            if (session == null)
             {
-                session = existing;
-                controller.Controller = session;
-                controller.RequestSetLEDByPadID();
+                return;
             }
-            else
+
+            controller.Controller = session;
+            if (reusedSession)
             {
-                session = controller.Controller;
-                if (identity != null)
-                {
-                    _sessions[identity] = session;
-                }
+                controller.RequestSetLEDByPadID();
             }
 
             if (controller.IsUSB)
@@ -527,7 +578,7 @@ public class JoyconManager
 
             controller.SetCalibration(_form.Config.AllowCalibration);
 
-            if (!controller.IsJoined || controller.IsLeft)
+            if (Joycon.CanEnableOutput(controller))
             {
                 try
                 {
@@ -894,60 +945,91 @@ public class JoyconManager
 
         Running = false;
 
-        _ctsDevicesNotifications.Cancel();
-
         try
         {
-            HIDApi.Manager.StopDeviceNotifications();
-        }
-        catch (HIDApiCallbackFailedException e)
-        {
-            _logger?.Log("Could not deregister the device notifications callback.", e);
-        }
+            _ctsDevicesNotifications.Cancel();
 
-        await _devicesNotificationTask;
-
-        foreach (var controller in Controllers)
-        {
-            controller.StateChanged -= OnControllerStateChanged;
-
-            if (controller.Config.AutoPowerOff)
+            try
             {
-                controller.RequestShutdown("app closing");
+                HIDApi.Manager.StopDeviceNotifications();
             }
-        }
-
-        Stopwatch timeSincePowerOff = Stopwatch.StartNew();
-        int timeoutPowerOff = 1800; // a bit of extra time to have 3 attempts
-
-        foreach (var controller in Controllers)
-        {
-            if (controller.Config.AutoPowerOff)
+            catch (HIDApiCallbackFailedException e)
             {
-                controller.WaitShutdown(timeoutPowerOff);
+                _logger?.Log("Could not deregister the device notifications callback.", e);
+            }
 
-                timeoutPowerOff -= (int)timeSincePowerOff.ElapsedMilliseconds;
-                if (timeoutPowerOff < 0)
+            await _devicesNotificationTask;
+
+            foreach (var controller in Controllers)
+            {
+                controller.StateChanged -= OnControllerStateChanged;
+
+                if (controller.Config.AutoPowerOff)
                 {
-                    timeoutPowerOff = 0;
+                    controller.RequestShutdown("app closing");
                 }
             }
 
-            controller.Detach();
-        }
+            Stopwatch timeSincePowerOff = Stopwatch.StartNew();
+            int timeoutPowerOff = 1800; // a bit of extra time to have 3 attempts
 
-        // Sessions without a live transport are not in Controllers — close their pads.
-        foreach (var session in _sessions.Values)
+            foreach (var controller in Controllers)
+            {
+                if (controller.Config.AutoPowerOff)
+                {
+                    controller.WaitShutdown(timeoutPowerOff);
+
+                    timeoutPowerOff -= (int)timeSincePowerOff.ElapsedMilliseconds;
+                    if (timeoutPowerOff < 0)
+                    {
+                        timeoutPowerOff = 0;
+                    }
+                }
+            }
+        }
+        finally
         {
-            session.OutXbox.Disconnect();
-            session.OutDs4.Disconnect();
+            // Cleanup must run even if a handler threw above: otherwise HIDHide
+            // could stay enabled and controllers blocked.
+            foreach (var controller in Controllers)
+            {
+                try
+                {
+                    controller.StateChanged -= OnControllerStateChanged;
+                    controller.Detach();
+                }
+                catch (Exception e)
+                {
+                    _logger?.Log("Error detaching a controller while stopping.", e);
+                }
+            }
+
+            // Sessions without a live transport are not in Controllers — close their pads.
+            foreach (var session in _sessions.Values)
+            {
+                try
+                {
+                    session.OutXbox.Disconnect();
+                    session.OutDs4.Disconnect();
+                }
+                catch (Exception e)
+                {
+                    _logger?.Log("Error disconnecting a virtual pad while stopping.", e);
+                }
+            }
+
+            _sessions.Clear();
+            _ctsDevicesNotifications.Dispose();
+
+            try
+            {
+                HIDApi.Manager.Exit();
+            }
+            catch (Exception e)
+            {
+                _logger?.Log("Error shutting down hidapi.", e);
+            }
         }
-
-        _sessions.Clear();
-
-        _ctsDevicesNotifications.Dispose();
-
-        HIDApi.Manager.Exit();
     }
 
     private static bool TryJoinJoycon(Joycon controller, Joycon otherController)

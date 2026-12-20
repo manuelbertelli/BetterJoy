@@ -1,5 +1,8 @@
 # BetterJoy issue triage
 
+Status: accepted (triage snapshot; 8.7.1 decisions are recorded in
+`docs/release-notes-8.7.1.md`).
+
 Sources: [Davidobot/BetterJoy](https://github.com/Davidobot/BetterJoy) (597
 open issues, last official release v7.1/2019) and
 [d3xMachina/BetterJoy](https://github.com/d3xMachina/BetterJoy) (LTS fork, 13
@@ -12,7 +15,7 @@ open issues). Mapping to the project's 3 targets.
 | [#1063](https://github.com/Davidobot/BetterJoy/issues/1063) | Sticks do not reach the maximum on the positive axis (X/Y) | Partial: deadzone/range/anti-deadzone config exists; validate symmetric range |
 | [#588](https://github.com/Davidobot/BetterJoy/issues/588) | Center of the 2 sticks pointing up/right | Check user/factory calibration reading |
 | [#754](https://github.com/Davidobot/BetterJoy/issues/754) | No calibration outside Cemu | Fork added a "Calibrate" button — audit coverage |
-| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Configurable stick scale factor (StickScalingFactor) | Upstream commit 461f5f8 **is not** in the fork's line — evaluate cherry-pick |
+| [#630](https://github.com/Davidobot/BetterJoy/issues/630)/[#954](https://github.com/Davidobot/BetterJoy/pull/954) | Configurable stick scale factor (StickScalingFactor) | Upstream commit 461f5f8 **is not** in the fork's line — evaluated in 8.7.1, deferred to 8.8.0 (`docs/release-notes-8.7.1.md`) |
 | [#1062](https://github.com/Davidobot/BetterJoy/issues/1062) | Stick drift | Configurable deadzone in the fork |
 
 **Action (Phase 4):** factory calibration via SPI (subcommand 0x10) per stick,
@@ -46,7 +49,7 @@ immediate submission per report, high-priority thread, no GC on the hot path.
 
 | Issue | Symptom | Note |
 |---|---|---|
-| [#944](https://github.com/Davidobot/BetterJoy/issues/944) | Crash with "Enable Rumble" off (Win11) | Upstream fix in b671563 ("fix null exception when enableRumble setting to false") — **is not** in the fork's line; cherry-pick mandatory |
+| [#944](https://github.com/Davidobot/BetterJoy/issues/944) | Crash with "Enable Rumble" off (Win11) | Upstream fix in b671563 — evaluated in 8.7.1: our `OutputControllerXbox360.FeedbackReceivedRcv` already uses `FeedbackReceived?.Invoke`, so N/A (already null-safe; `docs/release-notes-8.7.1.md`) |
 | [#943](https://github.com/Davidobot/BetterJoy/issues/943) | HIDGuardian breaks Windows Bluetooth | Fork already switched HIDGuardian → HidHide; keep it |
 | [#513](https://github.com/Davidobot/BetterJoy/issues/513) | Crash when reading a USB controller | Validate with hardware |
 

@@ -1,5 +1,8 @@
 # Polling and spin pattern scan (ADR-003)
 
+Status: accepted (fixed items implemented; remaining candidates classified in
+`docs/loop-to-event-audit.md`).
+
 Audit of the legacy code for unnecessary polling, spins, and compensations —
 following the rule in `docs/adr-003-native-paths.md`. Status as of 2026-12-19.
 

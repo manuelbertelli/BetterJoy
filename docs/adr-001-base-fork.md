@@ -1,6 +1,6 @@
 # ADR-001 — Code base: fork of the LTS line (s5bug → d3xMachina)
 
-**Status:** accepted (2026-12-19)
+Status: accepted (2026-12-19)
 **Context:** we need a modernizable Switch mapper, under a permissive
 license, with fewer bugs than the official BetterJoy v7.1 (stagnant since 2019,
 597 open issues).

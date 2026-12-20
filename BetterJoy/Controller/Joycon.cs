@@ -3,12 +3,14 @@ using BetterJoy.Config;
 using BetterJoy.Controller.Mapping;
 using BetterJoy.Exceptions;
 using BetterJoy.Forms;
+using BetterJoy.Hardware;
 using BetterJoy.Hardware.Calibration;
 using BetterJoy.Hardware.Data;
 using BetterJoy.Hardware.SubCommand;
 using BetterJoy.Logging;
 using BetterJoy.Network;
 using BetterJoy.Network.Server;
+using BetterJoy.Threading;
 using Nefarius.ViGEm.Client.Targets.DualShock4;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
 using System;
@@ -115,6 +117,7 @@ public class Joycon
 
     private const int ReportLength = 49;
     private const int ResponseTimeoutMs = 1000;
+    private const int FirstReportTimeoutMs = 8000;
 
     private readonly int _CommandLength;
     private readonly int _MixedComsLength; // when the buffer is used for both read and write to hid
@@ -217,7 +220,7 @@ public class Joycon
     private Thread? _sendCommandsThread;
 
     private readonly RumbleQueue _rumbles;
-    private readonly SemaphoreSlim _rumbleSignal = new(0, 1); // event-driven rumble pump
+    private readonly RumbleSignal _rumbleSignal = new(); // event-driven rumble pump
 
     public readonly string SerialNumber;
 
@@ -342,6 +345,10 @@ public class Joycon
 
     [MemberNotNullWhen(true, nameof(Other))]
     public bool IsJoined => Other is not null && !ReferenceEquals(Other, this);
+
+    public static bool CanEnableOutput(bool isJoined, bool isLeft) => !isJoined || isLeft;
+
+    public static bool CanEnableOutput(Joycon controller) => CanEnableOutput(controller.IsJoined, controller.IsLeft);
 
     [MemberNotNullWhen(false, nameof(Other))]
     public bool IsPrimaryGyro => !IsJoined || Config.GyroLeftHanded == IsLeft;
@@ -507,6 +514,15 @@ public class Joycon
 
     public void Attach()
     {
+        Identify();
+        FinishAttach();
+    }
+
+    // Identity-first half of the attach: transport handshake and MAC only.
+    // The manager resolves the logical session/PadId between this and
+    // FinishAttach so LED/logs already use the session slot.
+    public void Identify()
+    {
         if (IsDeviceReady)
         {
             return;
@@ -536,8 +552,39 @@ public class Joycon
                 Log("Using Bluetooth.");
                 GetMAC();
             }
+        }
+        catch (DeviceComFailedException)
+        {
+            HandleAttachFailure();
+            throw;
+        }
+        catch
+        {
+            State = Status.AttachError;
+            throw;
+        }
+    }
 
-            SetReportMode(InputReportMode.StandardFull, false);
+    // Second half of the attach: report mode ACK, calibration, LED,
+    // features and the Attached state.
+    public void FinishAttach()
+    {
+        if (IsDeviceReady)
+        {
+            return;
+        }
+
+        try
+        {
+            bool reportModeApplied = SetReportMode(InputReportMode.StandardFull, true);
+            DebugPrint($"SetReportMode(StandardFull) ACK applied: {reportModeApplied}", DebugType.Comms);
+            if (!reportModeApplied)
+            {
+                // USB->BT switch: the just-opened transport handle is stale until
+                // the controller re-enumerates. Fail fast so the manager re-opens
+                // the device with a fresh handle on its reconnect retry.
+                throw new DeviceComFailedException("set report mode");
+            }
             SetLowPowerState(false);
 
             //Make sure we're not actually a retro controller
@@ -545,6 +592,8 @@ public class Joycon
             {
                 CheckIfRightIsRetro();
             }
+
+            WaitForFirstStandardFullReport();
 
             var ok = DumpCalibrationData();
             if (!ok)
@@ -561,28 +610,33 @@ public class Joycon
         }
         catch (DeviceComFailedException)
         {
-            // USB: the HCI reset re-enumerates the device and the next session
-            // answers. BT: never reset here — it powers the controller off and
-            // Windows may not re-announce it (upstream issue #18); the manager
-            // retries the attach instead.
-            if (IsUSB)
-            {
-                bool resetSuccess = Reset();
-                if (!resetSuccess)
-                {
-                    State = Status.AttachError;
-                }
-            }
-            else
-            {
-                State = Status.AttachError;
-            }
+            HandleAttachFailure();
             throw;
         }
         catch
         {
             State = Status.AttachError;
             throw;
+        }
+    }
+
+    private void HandleAttachFailure()
+    {
+        // USB: the HCI reset re-enumerates the device and the next session
+        // answers. BT: never reset here — it powers the controller off and
+        // Windows may not re-announce it (upstream issue #18); the manager
+        // retries the attach instead.
+        if (IsUSB)
+        {
+            bool resetSuccess = Reset();
+            if (!resetSuccess)
+            {
+                State = Status.AttachError;
+            }
+        }
+        else
+        {
+            State = Status.AttachError;
         }
     }
 
@@ -1075,6 +1129,11 @@ public class Joycon
 
     public void ConnectViGEm()
     {
+        if (!CanEnableOutput(this))
+        {
+            return;
+        }
+
         // Arm the rumble suppression before the pad is created: Windows/ViGEm
         // probes the motors right after the virtual device is plugged in.
         _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
@@ -2533,17 +2592,16 @@ public class Joycon
             {
                 try
                 {
-                    ReceiveReports(_ctsCommunications.Token);
+                    ThreadBoundary.SafeRun(
+                        () => ReceiveReports(_ctsCommunications.Token),
+                        _logger,
+                        "Thread receive reports error."
+                    );
                     Log("Thread receive reports finished.", LogLevel.Debug);
                 }
                 catch (OperationCanceledException) when (_ctsCommunications.IsCancellationRequested)
                 {
                     Log("Thread receive reports canceled.", LogLevel.Debug);
-                }
-                catch (Exception e)
-                {
-                    Log("Thread receive reports error.", e);
-                    throw;
                 }
             }
         )
@@ -2556,17 +2614,16 @@ public class Joycon
             {
                 try
                 {
-                    SendCommands(_ctsCommunications.Token);
+                    ThreadBoundary.SafeRun(
+                        () => SendCommands(_ctsCommunications.Token),
+                        _logger,
+                        "Thread send commands error."
+                    );
                     Log("Thread send commands finished.", LogLevel.Debug);
                 }
                 catch (OperationCanceledException) when (_ctsCommunications.IsCancellationRequested)
                 {
                     Log("Thread send commands canceled.", LogLevel.Debug);
-                }
-                catch (Exception e)
-                {
-                    Log("Thread send commands error.", e);
-                    throw;
                 }
             }
         )
@@ -2706,10 +2763,7 @@ public class Joycon
         _rumbles.Enqueue(lowFreq, highFreq, lowAmplitude * strength, highAmplitude * strength);
 
         // Wake the send thread immediately instead of waiting for its next poll.
-        if (_rumbleSignal.CurrentCount == 0)
-        {
-            _rumbleSignal.Release();
-        }
+        _rumbleSignal.Release();
     }
 
     private int Subcommand(SubCommandOperation sc, ReadOnlySpan<byte> bufParameters, bool print = true)
@@ -2817,6 +2871,41 @@ public class Joycon
 
         bool gyroFeatureActive = Config.ExtraGyroFeature == "mouse" || Config.ExtraGyroFeature.StartsWith("joy");
         return UseGyroAnalogSliders() || (IsPrimaryGyro && gyroFeatureActive);
+    }
+
+    // Wait (bounded) for the first StandardFull input report before issuing SPI
+    // subcommands. The controller answers SPI only once it is actually reporting
+    // in the new mode; the SetReportMode ACK alone is not enough (the USB->BT
+    // fallback re-enumerates for a few seconds before reporting).
+    private void WaitForFirstStandardFullReport()
+    {
+        var readiness = new TransportReadiness();
+        Span<byte> report = stackalloc byte[ReportLength];
+        long start = Stopwatch.GetTimestamp();
+
+        while (!readiness.IsReadyForSpi)
+        {
+            int elapsedMs = (int)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            int remainingMs = FirstReportTimeoutMs - elapsedMs;
+            if (remainingMs <= 0)
+            {
+                throw new DeviceComFailedException("first input report");
+            }
+
+            int length = Read(report, Math.Min(remainingMs, 100));
+            if (length > 0)
+            {
+                DebugPrint($"wait-first-report: type=0x{report[0]:X2} len={length} elapsed={elapsedMs}ms", DebugType.Comms);
+            }
+            TransportReadiness.ObserveRead(readiness, length, report[0]);
+            if (length < 0)
+            {
+                // Transient read error while the transport re-enumerates (e.g.
+                // the USB -> BT fallback): keep waiting instead of failing.
+                DebugPrint("First report read error; retrying.", DebugType.Comms);
+                Thread.Sleep(10);
+            }
+        }
     }
 
     private bool DumpCalibrationData()
@@ -3673,7 +3762,10 @@ public class Joycon
         {
             if (Config.ShowAsXInput)
             {
-                OutXbox.Connect();
+                if (CanEnableOutput(this))
+                {
+                    OutXbox.Connect();
+                }
             }
             else
             {
@@ -3685,7 +3777,10 @@ public class Joycon
         {
             if (Config.ShowAsDs4)
             {
-                OutDs4.Connect();
+                if (CanEnableOutput(this))
+                {
+                    OutDs4.Connect();
+                }
             }
             else
             {

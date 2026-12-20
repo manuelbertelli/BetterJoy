@@ -1,5 +1,7 @@
 # Steam-style virtual pad persistence (and USB/BT dedupe)
 
+Status: superseded (by ADR-004 in 8.7.0).
+
 > **Superseded in 8.7.0 by ADR-004.** The park/adopt mechanism described here
 > (`_parkedOutputs`, `ParkViGEm`, `AdoptOutputs`) was replaced by
 > `ControllerSession` (one pad per MAC, owned by the session across

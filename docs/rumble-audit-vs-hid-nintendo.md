@@ -1,6 +1,6 @@
 # Rumble: audit vs `hid-nintendo` (Linux kernel driver)
 
-Status: **P0 + P1 implemented and validated on hardware** (commit `0d37872`;
+Status: implemented (P0 + P1 validated on hardware; commit `0d37872`;
 user confirmed rumble no longer freezes input, feels smoother; build
 `D:\BJ870-rumble`). Feeds the rumble-freeze investigation.
 

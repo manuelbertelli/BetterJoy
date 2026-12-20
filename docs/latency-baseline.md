@@ -1,5 +1,7 @@
 # Latency baseline and calibration validation (real hardware)
 
+Status: accepted (measurements; updated with 8.7.0 validation).
+
 Measurements with the user's Pro Controller (USB, official firmware), local
 build of the fork with the Phase 3/4 fixes. Clean environment (Steam/RetroArch
 closed). Debug log: `BetterJoy.dll.config` with `DebugType=All`.

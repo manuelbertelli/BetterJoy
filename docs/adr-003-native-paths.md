@@ -1,6 +1,6 @@
 # ADR-003 — Principle: documented native path, without compensations
 
-**Status:** accepted (2026-12-19, proposed by the user and validated 4× in the project)
+Status: accepted (2026-12-19, proposed by the user and validated 4× in the project)
 
 ## Context
 

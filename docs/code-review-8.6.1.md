@@ -1,5 +1,8 @@
 # Adversarial code review — pre-8.6.1 (2026-12-19)
 
+Status: implemented (P0 and all P1 except P1-9, which is deferred to 8.8.0;
+P2/P3 deferred to 8.8.0).
+
 Method: five parallel read-only reviewers covered all 63 C# files (~11k lines):
 Joycon.cs; lifecycle/config/logging; network/HID/hardware; forms/UI; mapping/
 outputs/calibration. Static review only (no hardware run). Severity scale:
@@ -158,10 +161,14 @@ thread join; config re-applied to parked and adopted outputs; zero-MAC no
 longer parks/dedupes (identity is null); `_currentState` reset in `Connect`;
 2 s rumble suppression (also armed in `ConnectViGEm`). P0-7 documented only.
 
-**P1/P2/P3 → deferred to the 8.8.0 hardening batch.** They are pre-existing
-static-review findings, not regressions of the 8.7.0 branch; 8.7.0 ships with
-them open. Resolved incidentally by 8.7.0 work: P1-11 (ApplyConfig overlap →
-event-driven item 4), P2-19 (HID enumeration off the UI thread → item 5),
-P1-6 (Madgwick `norm == 0f` guard already present). Still open at release:
-P1-1 (MacAddress as dictionary key), P1-5 (UdpServer startup race), and the
-rest of P1/P2/P3.
+**8.7.1 hardening batch applied** (2026-12-20) for P1-1, P1-2, P1-3, P1-4,
+P1-5, P1-7, P1-8, P1-10, P1-12 and P1-13; each has a red→green test (P1-5 is
+covered by the loopback round-trip, since its startup race is not
+deterministic in unit tests). P1-6 was already fixed before 8.7.1 and P1-11
+was resolved by the 8.7.0 single-flight `ApplyConfig`. Per-finding evidence
+is in `docs/release-notes-8.7.1.md` (single source of truth).
+
+**Still open:** P1-9 (calibration timers survive cancellation) is deferred to
+8.8.0 by the release decision; the P2/P3 findings remain in the 8.8.0
+hardening batch. They are pre-existing static-review findings, not regressions
+of the 8.7.x branch.

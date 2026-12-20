@@ -1,5 +1,8 @@
 # Low battery (#761 / #973) — investigation
 
+Status: implemented (low-battery one-shot; the park/adopt section below is
+superseded by ADR-004).
+
 Reports:
 
 - #761: "Whenever I have low battery on my Pro Controller … it spams recentering

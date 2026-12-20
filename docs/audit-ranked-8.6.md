@@ -1,7 +1,10 @@
 # Ranked audit — after rebase onto upstream (2026-12-19)
 
-Status: `d3xMachina/master` @ 2a924fa (net11 + "read interrupt") + our
-rebased commits (v8.6.0). Scan of the hot path (read → map → submit),
+Status: accepted (audit snapshot of the v8.6.0 line; remaining candidates are
+classified in `docs/loop-to-event-audit.md`).
+
+Base: `d3xMachina/master` @ 2a924fa (net11 + "read interrupt") + our
+rebased commits (v8.6.0). Scope: the hot path (read → map → submit),
 the logger, and the DSU server, compared with the canonical references
 (hid-nintendo, dekuNukem, hidapi 0.16).
 

@@ -1,5 +1,7 @@
 # Security audit report (2026-12-19)
 
+Status: accepted (audit, 2026-12-19).
+
 Preventive audit of all components used by the project:
 fork source code (diffs vs upstream), embedded binaries, drivers and
 NuGet packages. Method: full commit-by-commit diffs by independent

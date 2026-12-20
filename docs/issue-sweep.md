@@ -1,5 +1,7 @@
 # Issue sweep — old BetterJoy issues vs our fixes
 
+Status: accepted (triage snapshot, 2026-12-19).
+
 Snapshot via GitHub API on 2026-12-19 (open issues only), first-pass triage by
 title/keyword — not an individual reproduction of each issue.
 

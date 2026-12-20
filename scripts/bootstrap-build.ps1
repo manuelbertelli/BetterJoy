@@ -51,7 +51,10 @@ function Ensure-ViGEmNativeDlls {
     Copy-Item 'thirdparty\ViGEm.NET\ViGEmClient\costura-win-x86\ViGEmClient.dll' $x86 -Force
     Copy-Item 'thirdparty\ViGEm.NET\ViGEmClient\costura-win-x64\ViGEmClient.dll' $x64 -Force
     Push-Location thirdparty\ViGEm.NET
-    & $git checkout -- 'ViGEmClient/costura-win-x86' 'ViGEmClient/costura-win-x64'
+    # Restore index + worktree from HEAD (the current tree removed these old
+    # embedded binaries): plain `git checkout --` would restore them from the
+    # index left by the checkout above and keep the submodule dirty.
+    & $git restore --staged --worktree --source=HEAD -- 'ViGEmClient/costura-win-x86' 'ViGEmClient/costura-win-x64'
     Pop-Location
     Write-Host 'ViGEmClient.dll (x86/x64) extracted from the fork git history.'
 }
@@ -72,4 +75,4 @@ Write-Host '== Building BetterJoy =='
 if ($LASTEXITCODE -ne 0) { throw 'BetterJoy build failed.' }
 
 Write-Host ''
-Write-Host "Build finished. Output: BetterJoy\bin\$Configuration\net10.0-windows\"
+Write-Host "Build finished. Output: BetterJoy\bin\$Configuration\net11.0-windows\"

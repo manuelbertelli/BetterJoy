@@ -136,6 +136,13 @@ public partial class MainForm : Form
                 ++index;
             }
 
+            if (comboBox.SelectedIndex < 0 && comboBox.Items.Count > 0)
+            {
+                // Invalid/empty persisted value: show the first valid option
+                // instead of leaving SelectedItem null for the apply handlers.
+                comboBox.SelectedIndex = 0;
+            }
+
             comboBox.SelectedIndexChanged += ConfigItemChanged;
             childControl = comboBox;
         }
@@ -533,7 +540,10 @@ public partial class MainForm : Form
                 }
                 else if (valCtl is ComboBox comboBox)
                 {
-                    settings[keyCtl].Value = comboBox.SelectedItem!.ToString()!.ToLower();
+                    if (comboBox.SelectedItem?.ToString() is string selectedValue)
+                    {
+                        settings[keyCtl].Value = selectedValue.ToLower();
+                    }
                 }
                 else if (valCtl is TextBox textBox)
                 {
@@ -609,7 +619,10 @@ public partial class MainForm : Form
                 }
                 else if (sender is ComboBox comboBox)
                 {
-                    settings[keyCtl].Value = comboBox.SelectedItem!.ToString()!.ToLower();
+                    if (comboBox.SelectedItem?.ToString() is string selectedValue)
+                    {
+                        settings[keyCtl].Value = selectedValue.ToLower();
+                    }
                 }
                 else
                 {

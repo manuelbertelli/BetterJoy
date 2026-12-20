@@ -8,7 +8,7 @@ public class MainFormConfig : Config
 
     public MainFormConfig(ILogger? logger) : base(logger) { }
 
-    public MainFormConfig(MainFormConfig config) : base(config._logger)
+    public MainFormConfig(MainFormConfig config) : base(config)
     {
         AllowCalibration = config.AllowCalibration;
     }

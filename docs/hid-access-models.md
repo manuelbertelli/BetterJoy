@@ -1,5 +1,7 @@
 # HID access models: exclusive vs shared vs hybrid
 
+Status: accepted (Model C chosen).
+
 Design decision on how the mapper accesses the physical controller (HID) on
 Windows. Context: the Pro Controller/Joy-Cons are HID devices; on Windows,
 Raw Input opens HID input collections in exclusive mode by default, and a

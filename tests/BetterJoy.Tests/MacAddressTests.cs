@@ -1,4 +1,6 @@
 using BetterJoy.Network;
+using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace BetterJoy.Tests;
@@ -53,5 +55,29 @@ public class MacAddressTests
         Assert.Equal(12, result.Length);
         Assert.DoesNotContain(":", result);
         Assert.DoesNotContain("-", result);
+    }
+
+    [Fact]
+    public void Dictionary_UsesMacAddressAsKey_WithoutThrowing()
+    {
+        var first = CreateMac(0x00, 0x11, 0x22, 0x33, 0x44, 0x55);
+        var same = CreateMac(0x00, 0x11, 0x22, 0x33, 0x44, 0x55);
+        var different = CreateMac(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF);
+        var dictionary = new Dictionary<MacAddress, int>();
+
+        var exception = Record.Exception(() =>
+        {
+            dictionary.Add(first, 1);
+            dictionary[same] = 2;
+            dictionary.Add(different, 3);
+
+            Assert.Equal(2, dictionary.Count);
+            Assert.Equal(2, dictionary[first]);
+            Assert.Equal(2, dictionary[same]);
+            Assert.Equal(3, dictionary[different]);
+            Assert.Equal(first.GetHashCode(), same.GetHashCode());
+        });
+
+        Assert.Null(exception);
     }
 }
