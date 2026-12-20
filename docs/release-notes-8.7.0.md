@@ -85,7 +85,7 @@ validated on real hardware so it is not lost while the release is open.
   drop-after timeout (`_dropAfterMs`, 1500 ms USB / 3000 ms BT) instead of
   blocking forever. A controller that goes silent (stops sending reports)
   now triggers the reconnect/drop watchdog via `ReceiveError.NoData`, instead
-  of leaving the receive thread blocked. *Pending re-validation
+  of leaving the receive thread blocked. *Pending hardware validation
   (`D:\BJ870-rc`).*
 
 ### From the 8.6.x line (since v8.6.0)
