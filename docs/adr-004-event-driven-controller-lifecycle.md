@@ -1,6 +1,7 @@
 # ADR-004 — Event-driven controller lifecycle (transport vs logical controller)
 
-- Status: accepted
+- Status: accepted — implemented in 8.7.0 (branch `8.7.0`, validated on hardware
+  over USB and Bluetooth)
 - Date: 2026-12-19
 - Applies to: BetterJoy 8.7.0
 
