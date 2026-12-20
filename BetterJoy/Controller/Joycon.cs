@@ -12,6 +12,7 @@ using BetterJoy.Network.Server;
 using Nefarius.ViGEm.Client.Targets.DualShock4;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -190,6 +191,9 @@ public class Joycon
     public OutputControllerXbox360 OutXbox => Controller.OutXbox;
     private readonly Lock _updateInputLock = new();
     private readonly Lock _ctsCommunicationsLock = new();
+    // Serializes device writes (and their ACK reads) between the send and the
+    // receive threads: replaces the old pause handshake.
+    private readonly Lock _deviceLock = new();
 
     public int PacketCounter;
 
@@ -260,12 +264,20 @@ public class Joycon
     private readonly Stopwatch _timeSinceReceive = new();
     private readonly RollingAverage _avgReceiveDeltaMs = new(100); // delta is around 10-16ms, so rolling average over 1000-1600ms
 
-    private volatile bool _pauseSendCommands;
-    private volatile bool _sendCommandsPaused;
-    private volatile bool _shutdownRequested;
-    private volatile string? _shutdownReason;
     private long _rumbleSuppressUntil;
-    private volatile bool _requestSetLEDByPadID;
+
+    // Requests to perform while reading the device: the receive thread is the
+    // single reader, so it also writes these commands and reads their ACKs.
+    // The queue replaces the old volatile flags + pause handshake.
+    private readonly ConcurrentQueue<SendRequest> _requests = new();
+
+    private enum SendRequestKind
+    {
+        SetPlayerLED,
+        Shutdown,
+    }
+
+    private readonly record struct SendRequest(SendRequestKind Kind, string? Reason = null);
 
     public Joycon(
         ILogger? logger,
@@ -368,7 +380,7 @@ public class Joycon
 
     public void RequestSetLEDByPadID()
     {
-        _requestSetLEDByPadID = true;
+        _requests.Enqueue(new SendRequest(SendRequestKind.SetPlayerLED));
     }
 
     public void GetActiveMotionData()
@@ -901,13 +913,25 @@ public class Joycon
 
     public void RequestShutdown(string reason)
     {
-        _shutdownReason = reason;
-        _shutdownRequested = true;
+        _requests.Enqueue(new SendRequest(SendRequestKind.Shutdown, reason));
     }
 
     public void WaitShutdown(int timeoutMs)
     {
         _receiveReportsThread?.Join(timeoutMs);
+    }
+
+    private bool HasPendingShutdown()
+    {
+        foreach (var request in _requests)
+        {
+            if (request.Kind == SendRequestKind.Shutdown)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Low-battery notifications are one per episode: a Critical <-> Low flicker
@@ -1786,52 +1810,57 @@ public class Joycon
         {
             token.ThrowIfCancellationRequested();
 
-            if (_pauseSendCommands || Program.IsSuspended)
+            if (Program.IsSuspended)
             {
-                if (!_sendCommandsPaused)
+                lock (_deviceLock)
                 {
                     StopRumbleInSubcommands();
-                    _sendCommandsPaused = true;
                 }
 
                 Thread.Sleep(10);
                 continue;
             }
 
-            _sendCommandsPaused = false;
-
-            var sendRumble = false;
-
-            if (!timeSinceRumble.IsRunning || timeSinceRumble.ElapsedMilliseconds > SendRumbleIntervalMs)
+            // The receive thread may be handling a request (or a soft
+            // reconnect): wait for the device lock instead of the old pause
+            // handshake. The rumble buffer is shared with the receive thread's
+            // subcommands, so the dequeue is inside the lock too.
+            lock (_deviceLock)
             {
-                if (_rumbles.TryDequeue(_rumbleBuf))
+                var sendRumble = false;
+
+                if (!timeSinceRumble.IsRunning || timeSinceRumble.ElapsedMilliseconds > SendRumbleIntervalMs)
                 {
-                    sendRumble = true;
-                    timeSinceRumble.Restart();
-                }
-            }
-
-            var subCommandSent = false;
-            var homeLEDOn = Config.HomeLEDOn;
-
-            // This thread starts only after the controller is fully initialized
-            // (Begin() == "Ready"), so the first iteration is the ready event:
-            // apply the home light once, then only on config changes.
-            if (oldHomeLEDOn != homeLEDOn)
-            {
-                subCommandSent = SetHomeLight(homeLEDOn);
-                oldHomeLEDOn = homeLEDOn;
-            }
-
-            if (sendRumble)
-            {
-                // Subcommands send the rumble so no need to call SetRumble
-                if (!subCommandSent)
-                {
-                    SetRumble(true, false);
+                    if (_rumbles.TryDequeue(_rumbleBuf))
+                    {
+                        sendRumble = true;
+                        timeSinceRumble.Restart();
+                    }
                 }
 
-                IgnoreRumbleInSubcommands();
+                var subCommandSent = false;
+                var homeLEDOn = Config.HomeLEDOn;
+
+                // This thread starts only after the controller is fully
+                // initialized (Begin() == "Ready"), so the first iteration is
+                // the ready event: apply the home light once, then only on
+                // config changes.
+                if (oldHomeLEDOn != homeLEDOn)
+                {
+                    subCommandSent = SetHomeLight(homeLEDOn);
+                    oldHomeLEDOn = homeLEDOn;
+                }
+
+                if (sendRumble)
+                {
+                    // Subcommands send the rumble so no need to call SetRumble
+                    if (!subCommandSent)
+                    {
+                        SetRumble(true, false);
+                    }
+
+                    IgnoreRumbleInSubcommands();
+                }
             }
 
             // Event-driven wait: rumble enqueues wake this immediately; when
@@ -1873,58 +1902,50 @@ public class Joycon
                 error = ReceiveError.None;
             }
 
-            // Requests here since we need to read and write, otherwise not thread safe
-            bool shutdownRequested = _shutdownRequested;
-            bool requestSetLEDByPadID = _requestSetLEDByPadID;
+            // Requests are handled here: the receive thread is the single
+            // reader, so it also writes these commands and reads their ACKs.
+            bool shutdownRequested = HasPendingShutdown();
 
-            if (shutdownRequested || requestSetLEDByPadID)
+            if (_requests.TryPeek(out var request) &&
+                (!timeSinceRequest.IsRunning || timeSinceRequest.ElapsedMilliseconds > 500))
             {
-                if (!timeSinceRequest.IsRunning || timeSinceRequest.ElapsedMilliseconds > 500)
+                bool requestSuccess;
+
+                lock (_deviceLock)
                 {
-                    _pauseSendCommands = true;
-                    if (!_sendCommandsPaused)
-                    {
-                        Thread.Sleep(10);
-                        continue;
-                    }
+                    StopRumbleInSubcommands();
 
-                    bool requestSuccess = false;
-
-                    if (shutdownRequested)
+                    if (request.Kind == SendRequestKind.Shutdown)
                     {
-                        requestSuccess = Shutdown(_shutdownReason ?? "requested");
+                        requestSuccess = Shutdown(request.Reason ?? "requested");
                         DebugPrint($"Request Shutdown: ok={requestSuccess}", DebugType.Comms);
-
-                        if (requestSuccess)
-                        {
-                            // exit
-                            continue;
-                        }
-                    }
-                    else if (requestSetLEDByPadID)
-                    {
-                        requestSuccess = SetLEDByPadID();
-                        DebugPrint($"Request SetLEDByPadID: ok={requestSuccess}", DebugType.Comms);
-
-                        if (requestSuccess)
-                        {
-                            _requestSetLEDByPadID = false;
-                        }
-                    }
-
-                    if (requestSuccess)
-                    {
-                        timeSinceRequest.Reset();
                     }
                     else
                     {
-                        timeSinceRequest.Restart();
+                        requestSuccess = SetLEDByPadID();
+                        DebugPrint($"Request SetLEDByPadID: ok={requestSuccess}", DebugType.Comms);
                     }
+                }
+
+                if (requestSuccess)
+                {
+                    _requests.TryDequeue(out _);
+                    timeSinceRequest.Reset();
+
+                    if (request.Kind == SendRequestKind.Shutdown)
+                    {
+                        // exit
+                        continue;
+                    }
+                }
+                else
+                {
+                    timeSinceRequest.Restart();
                 }
             }
 
-            // Attempt reconnection, we interrupt the thread send commands to improve the reliability
-            // and to avoid thread safety issues with hidapi as we're doing both read/write
+            // Attempt reconnection. The device lock keeps the send thread from
+            // writing a rumble packet while we talk to the controller.
             if (timeSinceError.ElapsedMilliseconds > dropAfterMs)
             {
                 if (shutdownRequested || (IsUSB && reconnectAttempts >= 3))
@@ -1936,37 +1957,35 @@ public class Joycon
                     continue;
                 }
 
-                _pauseSendCommands = true;
-                if (!_sendCommandsPaused)
+                lock (_deviceLock)
                 {
-                    Thread.Sleep(10);
-                    continue;
-                }
+                    StopRumbleInSubcommands();
 
-                if (IsUSB)
-                {
-                    Log("Attempt soft reconnect...");
-                    try
+                    if (IsUSB)
                     {
-                        USBPairing();
-                        SetFeatures();
+                        Log("Attempt soft reconnect...");
+                        try
+                        {
+                            USBPairing();
+                            SetFeatures();
+                            SetReportMode(InputReportMode.StandardFull);
+                            RequestSetLEDByPadID();
+                        }
+                        // ignore and retry
+                        catch (Exception e)
+                        {
+                            Log("Soft reconnect failed.", e, LogLevel.Debug);
+                        }
+                    }
+                    else
+                    {
+                        //Log("Attempt soft reconnect...");
                         SetReportMode(InputReportMode.StandardFull);
-                        RequestSetLEDByPadID();
                     }
-                    // ignore and retry
-                    catch (Exception e)
-                    {
-                        Log("Soft reconnect failed.", e, LogLevel.Debug);
-                    }
-                }
-                else
-                {
-                    //Log("Attempt soft reconnect...");
-                    SetReportMode(InputReportMode.StandardFull);
-                }
 
-                ++reconnectAttempts;
-                timeSinceError.Restart();
+                    ++reconnectAttempts;
+                    timeSinceError.Restart();
+                }
             }
 
             // Receive controller data
@@ -1982,7 +2001,6 @@ public class Joycon
                         State = Status.MotionDataOk;
                         timeSinceError.Reset();
                         reconnectAttempts = 0;
-                        _pauseSendCommands = false;
                     }
                     break;
                 case ReceiveError.InvalidHandle:
@@ -2676,43 +2694,46 @@ public class Joycon
         ReadOnlySpan<byte> bufParameters,
         bool print = true)
     {
-        Span<byte> responseBuf = stackalloc byte[ReportLength];
-        SubCommandReturnPacket? response = null;
-        int length = Subcommand(operation, bufParameters, print);
-
-        if (length <= 0)
+        lock (_deviceLock)
         {
-            DebugPrint($"Subcommand write error: {(length == 0 ? "No data written." : ErrorMessage())}", DebugType.Comms);
+            Span<byte> responseBuf = stackalloc byte[ReportLength];
+            SubCommandReturnPacket? response = null;
+            int length = Subcommand(operation, bufParameters, print);
 
-            return null;
-        }
-
-        long writeTs = Stopwatch.GetTimestamp();
-        do
-        {
-            length = Read(responseBuf); //Returns < 1 on error, 0 on timeout
-
-            if (length < 0)
+            if (length <= 0)
             {
-                DebugPrint($"Subcommand read error: {ErrorMessage()}", DebugType.Comms);
+                DebugPrint($"Subcommand write error: {(length == 0 ? "No data written." : ErrorMessage())}", DebugType.Comms);
 
                 return null;
             }
 
-            if (SubCommandReturnPacket.TryConstruct(operation, responseBuf[..length], out response))
+            long writeTs = Stopwatch.GetTimestamp();
+            do
             {
-                if (print)
+                length = Read(responseBuf); //Returns < 1 on error, 0 on timeout
+
+                if (length < 0)
                 {
-                    DebugPrint(response, DebugType.Comms);
+                    DebugPrint($"Subcommand read error: {ErrorMessage()}", DebugType.Comms);
+
+                    return null;
                 }
 
-                return response;
-            }
-        } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs);
+                if (SubCommandReturnPacket.TryConstruct(operation, responseBuf[..length], out response))
+                {
+                    if (print)
+                    {
+                        DebugPrint(response, DebugType.Comms);
+                    }
 
-        DebugPrint("No response.", DebugType.Comms);
+                    return response;
+                }
+            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs);
 
-        return response;
+            DebugPrint("No response.", DebugType.Comms);
+
+            return response;
+        }
     }
 
     private bool CalibrationDataSupported()
@@ -2950,7 +2971,10 @@ public class Joycon
             return DeviceErroredCode;
         }
 
-        return _device.Write(command, _CommandLength);
+        lock (_deviceLock)
+        {
+            return _device.Write(command, _CommandLength);
+        }
     }
 
     private string ErrorMessage()
@@ -3000,44 +3024,47 @@ public class Joycon
 
     private int USBCommandCheck(byte command, Span<byte> response, bool print = true)
     {
-        if (!USBCommand(command, print))
+        lock (_deviceLock)
         {
-            DebugPrint($"USB command write error: {ErrorMessage()}", DebugType.Comms);
-            return 0;
-        }
-
-        int length;
-        bool responseFound;
-        long writeTs = Stopwatch.GetTimestamp();
-
-        do
-        {
-            length = Read(response);
-            responseFound = length > 1 && response[0] == 0x81 && response[1] == command;
-
-            if (length < 0)
+            if (!USBCommand(command, print))
             {
-                DebugPrint($"USB command read error: {ErrorMessage()}", DebugType.Comms);
+                DebugPrint($"USB command write error: {ErrorMessage()}", DebugType.Comms);
+                return 0;
             }
 
-        } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs && !responseFound && length >= 0);
+            int length;
+            bool responseFound;
+            long writeTs = Stopwatch.GetTimestamp();
 
-        if (!responseFound)
-        {
-            DebugPrint("No USB response.", DebugType.Comms);
-            return 0;
+            do
+            {
+                length = Read(response);
+                responseFound = length > 1 && response[0] == 0x81 && response[1] == command;
+
+                if (length < 0)
+                {
+                    DebugPrint($"USB command read error: {ErrorMessage()}", DebugType.Comms);
+                }
+
+            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs && !responseFound && length >= 0);
+
+            if (!responseFound)
+            {
+                DebugPrint("No USB response.", DebugType.Comms);
+                return 0;
+            }
+
+            if (print)
+            {
+                PrintArray<byte>(
+                    response[1..length],
+                    DebugType.Comms,
+                    $"USB response ID {response[0]:X2}. Data: {{0:S}}"
+                );
+            }
+
+            return length;
         }
-
-        if (print)
-        {
-            PrintArray<byte>(
-                response[1..length],
-                DebugType.Comms,
-                $"USB response ID {response[0]:X2}. Data: {{0:S}}"
-            );
-        }
-
-        return length;
     }
 
     private byte[] ReadSPICheck(SPIPage page, ref bool ok, bool print = false)
