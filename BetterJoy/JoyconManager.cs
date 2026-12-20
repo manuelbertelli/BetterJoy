@@ -83,8 +83,7 @@ public class JoyconManager
     private void CloseTransport(Joycon controller)
     {
         controller.StateChanged -= OnControllerStateChanged;
-        controller.Drop(false, false);
-        controller.Detach(keepVirtualPad: true);
+        controller.Detach(keepVirtualPad: true, shutdown: false);
     }
 
     private class DeviceNotification
@@ -487,8 +486,15 @@ public class JoyconManager
     private void OnDeviceDisconnected(DeviceInfo info)
     {
         var controller = GetControllerByPath(info.Path);
+        if (controller == null)
+        {
+            return;
+        }
 
-        OnDeviceDisconnected(controller);
+        // Mark the transport dropped: the StateChanged(Dropped) event drives the
+        // teardown (DisconnectController → ForceDisconnected → OnDeviceDisconnected),
+        // so the manager reacts to the event instead of detaching imperatively.
+        controller.Drop();
     }
 
     private void OnDeviceDisconnected(Joycon? controller)
@@ -500,11 +506,6 @@ public class JoyconManager
 
         Joycon.Status oldState = controller.State;
         controller.StateChanged -= OnControllerStateChanged;
-
-        if (controller.IsDeviceReady)
-        {
-            controller.Drop(false, false);
-        }
 
         ControllerSession? session = null;
 

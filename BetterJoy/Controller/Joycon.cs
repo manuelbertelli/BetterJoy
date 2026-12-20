@@ -941,7 +941,7 @@ public class Joycon
         _form.SetCharging(this, Charging);
     }
 
-    public void Detach(bool close = true, bool keepVirtualPad = false)
+    public void Detach(bool close = true, bool keepVirtualPad = false, bool shutdown = true)
     {
         if (State == Status.NotAttached)
         {
@@ -960,7 +960,7 @@ public class Joycon
 
         if (_device.IsValid)
         {
-            if (IsDeviceReady)
+            if (shutdown && IsDeviceReady)
             {
                 // Same shutdown sequence as the inactivity auto power-off
                 // (lights off chained on ACKs), then switch to simple HID mode
