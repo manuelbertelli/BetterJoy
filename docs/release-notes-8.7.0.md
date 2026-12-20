@@ -75,8 +75,7 @@ validated on real hardware so it is not lost while the release is open.
   once at init (`SetFeatures`).
 - Cadence raised 10 ms → **50 ms** (`JC_RUMBLE_PERIOD_MS`), **dedupe** of
   unchanged values, and **keep-latest** queue coalescing — fixes the input
-  freeze/stutter under heavy rumble. *Pending hardware validation
-  (`D:\BJ870-rumble`).*
+  freeze/stutter under heavy rumble. *Validated on hardware (USB + BT).*
 - See `docs/rumble-audit-vs-hid-nintendo.md` and
   `docs/rumble-freeze-investigation.md`.
 
@@ -126,5 +125,3 @@ validated on real hardware so it is not lost while the release is open.
   now: `timeSinceError` is a per-transport time threshold inside the read loop
   (USB 1.5 s / BT 3 s) and `_attachFailures` is a 30 s loop-protection window;
   turning them into events would add state rather than remove it.
-- Validate the rumble fix on hardware (USB + BT): no input freeze/stutter under
-  heavy rumble, and rumble still starts/stops correctly.
