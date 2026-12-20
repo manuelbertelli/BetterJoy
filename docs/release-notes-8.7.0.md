@@ -111,8 +111,14 @@ validated on real hardware so it is not lost while the release is open.
 ## Validated on hardware (official Pro Controller)
 
 - BT → plug USB → unplug USB → back on BT, no dead state, no duplicate entry.
+- USB↔BT switch is fast and responsive; reopening the app reconnects instantly.
 - Close app with `AutoPowerOff` checked → controller powers off, LEDs go dark
   (USB and BT alike).
+- `AutoPowerOff` unchecked → controller stays on after close and does not
+  interfere; `AutoPowerOff` checked → the raw Switch pad becomes visible to
+  Steam (needs Steam Input) until BetterJoy reconnects it as XInput.
+- Rumble feels native/Steam-like with no freeze or stutter (USB and BT) after
+  the `0x10` rumble-only + 50 ms cadence fix.
 - LED experiments: without `0x30` the player LEDs chase forever; without
   `0x38` the Home LED stays off.
 
