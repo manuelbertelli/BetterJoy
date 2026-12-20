@@ -500,7 +500,60 @@ internal class Program
         }
     }
 
+    // Config changes can arrive faster than an apply finishes (async void
+    // handlers on the UI thread). Single-flight: one apply runs at a time and
+    // requests that arrive meanwhile are coalesced into one more pass.
+    private static readonly Lock _applyConfigGate = new();
+    private static bool _applyConfigRunning;
+    private static bool _applyConfigPending;
+
     public static async Task ApplyConfig()
+    {
+        lock (_applyConfigGate)
+        {
+            if (_applyConfigRunning)
+            {
+                _applyConfigPending = true;
+                return;
+            }
+
+            _applyConfigRunning = true;
+        }
+
+        try
+        {
+            while (true)
+            {
+                lock (_applyConfigGate)
+                {
+                    _applyConfigPending = false;
+                }
+
+                await ApplyConfigCore();
+
+                lock (_applyConfigGate)
+                {
+                    if (!_applyConfigPending)
+                    {
+                        _applyConfigRunning = false;
+                        return;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            lock (_applyConfigGate)
+            {
+                _applyConfigRunning = false;
+                _applyConfigPending = false;
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task ApplyConfigCore()
     {
         var oldConfig = Config.Clone();
         Config.Update();
