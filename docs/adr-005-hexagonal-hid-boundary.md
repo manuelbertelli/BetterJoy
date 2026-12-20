@@ -68,10 +68,12 @@ threads, the calibration state, the AHRS filter, the deadzone/range math and the
 
 ## Out of scope (later slices)
 
+- **Slice 2 (output mapping) — done:** `MapToXbox360Input`/`MapToDualShock4Input`
+  moved into the pure `ControllerOutputMapper` + `ControllerMappingSnapshot`
+  (see `ControllerOutputMapperTests`).
 - Extracting the read loop itself (`ReceiveReports`/`SendCommands`) behind a
   transport port with a scripted-report fake for full read-path tests.
-- Extracting the pure mapping (`MapToXbox360Input`/`MapToDualShock4Input`) and
-  the lifecycle (`ControllerSession`) into their own ports.
+- Extracting the lifecycle (`ControllerSession`) into its own domain.
 - Moving the nested `Joycon.Button`/`ControllerType` enums to the domain layer.
 - A WinForms port for `MainForm`/`Screen`/tooltips.
 

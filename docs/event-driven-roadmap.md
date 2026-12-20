@@ -121,8 +121,12 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
     `docs/adr-005-hexagonal-hid-boundary.md`. Introduced the `IControllerDevice`
     port (`HIDApi.Device` is now the hidapi adapter; `Joycon` depends only on
     the port) and the pure `ControllerReportDecoder` (report bytes → buttons and
-    raw stick axes), covered by `ControllerReportDecoderTests`. Remaining slices
-    (read loop, mapping, lifecycle and WinForms ports) stay under issue #5.
+    raw stick axes), covered by `ControllerReportDecoderTests`.
+  - **Slice 2 (output mapping) — done:** extracted `MapToXbox360Input` /
+    `MapToDualShock4Input` into the pure `ControllerOutputMapper` +
+    `ControllerMappingSnapshot` (`Controller/Mapping/`), covered by
+    `ControllerOutputMapperTests`. Remaining slices (read loop, lifecycle and
+    WinForms ports) stay under issue #5.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam
