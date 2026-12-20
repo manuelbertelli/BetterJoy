@@ -138,6 +138,8 @@ public class Joycon
 
     private static readonly byte[] _stopRumbleBuf = [0x0, 0x1, 0x40, 0x40, 0x0, 0x1, 0x40, 0x40]; // Stop rumble
     private readonly byte[] _rumbleBuf;
+    private readonly byte[] _lastRumbleSent = new byte[8]; // dedupe: last rumble value applied
+    private bool _hasRumbleSent;
 
     private readonly Dictionary<int, bool> _mouseToggleBtn = [];
 
@@ -790,6 +792,23 @@ public class Joycon
         Subcommand(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
+    // Native rumble update: the "rumble only" output report (0x10) carries the
+    // 8-byte rumble data with no subcommand and no ACK. hid-nintendo uses this
+    // for every rumble update; EnableVibration (0x48) is only sent once at
+    // init (SetFeatures), not on every update.
+    private int SendRumbleOnly()
+    {
+        Span<byte> buf = stackalloc byte[_CommandLength];
+        buf.Clear();
+
+        buf[0] = 0x10; // JC_OUTPUT_RUMBLE_ONLY
+        buf[1] = (byte)(_globalCount & 0x0F);
+        ++_globalCount;
+        _rumbleBuf.CopyTo(buf[2..]);
+
+        return Write(buf);
+    }
+
     private void IgnoreRumbleInSubcommands()
     {
         Array.Clear(_rumbleBuf);
@@ -798,6 +817,10 @@ public class Joycon
     private void StopRumbleInSubcommands()
     {
         Array.Copy(_stopRumbleBuf, _rumbleBuf, _rumbleBuf.Length);
+        // The next subcommand carries this stop sequence, so the controller's
+        // rumble is about to be cleared: make the send thread re-apply the
+        // game's value afterwards instead of swallowing it as a duplicate.
+        _hasRumbleSent = false;
     }
 
     private void SetNFCIR(bool enable)
@@ -1801,7 +1824,9 @@ public class Joycon
 
     private void SendCommands(CancellationToken token)
     {
-        const int SendRumbleIntervalMs = 10;
+        // Native cadence (hid-nintendo JC_RUMBLE_PERIOD_MS = 50): rumble is a
+        // held value, not a continuous stream — send at most 20x/s.
+        const int SendRumbleIntervalMs = 50;
 
         Stopwatch timeSinceRumble = new();
         var oldHomeLEDOn = false;
@@ -1831,9 +1856,13 @@ public class Joycon
 
                 if (!timeSinceRumble.IsRunning || timeSinceRumble.ElapsedMilliseconds > SendRumbleIntervalMs)
                 {
-                    if (_rumbles.TryDequeue(_rumbleBuf))
+                    if (_rumbles.TryDequeueLast(_rumbleBuf))
                     {
-                        sendRumble = true;
+                        // ViGEm re-raises the same feedback value every frame;
+                        // only send when it changed from what is applied.
+                        sendRumble = !_hasRumbleSent || !_rumbleBuf.AsSpan().SequenceEqual(_lastRumbleSent);
+                        _rumbleBuf.CopyTo(_lastRumbleSent, 0);
+                        _hasRumbleSent = true;
                         timeSinceRumble.Restart();
                     }
                 }
@@ -1853,10 +1882,12 @@ public class Joycon
 
                 if (sendRumble)
                 {
-                    // Subcommands send the rumble so no need to call SetRumble
+                    // A subcommand (home light) already carries the latest
+                    // rumble in its rumble field; otherwise send the dedicated
+                    // rumble-only report (0x10, no subcommand, no ACK).
                     if (!subCommandSent)
                     {
-                        SetRumble(true, false);
+                        SendRumbleOnly();
                     }
 
                     IgnoreRumbleInSubcommands();
@@ -3771,13 +3802,8 @@ public class Joycon
             rumbleData[3] = (byte)(la & 0xFF);
         }
 
-        public bool TryDequeue(Span<byte> rumbleData)
+        private static void Encode(Span<byte> rumbleData, Rumble rumble)
         {
-            if (!_queue.TryDequeue(out var rumble))
-            {
-                return false;
-            }
-
             rumble.LowFreq = Math.Clamp(rumble.LowFreq, 40.875885f, 626.286133f);
             rumble.HighFreq = Math.Clamp(rumble.HighFreq, 81.75177f, 1252.572266f);
             rumble.LowAmplitude = Math.Clamp(rumble.LowAmplitude, 0.0f, 1.0f);
@@ -3788,6 +3814,26 @@ public class Joycon
 
             // Right rumble
             EncodeRumble(rumbleData.Slice(4, 4), rumble.LowFreq, rumble.HighFreq, rumble.LowAmplitude);
+        }
+
+        // Keep only the latest rumble value: ViGEm re-raises the same feedback
+        // every frame, so intermediate entries are stale and only the newest
+        // one matters for the next update.
+        public bool TryDequeueLast(Span<byte> rumbleData)
+        {
+            Rumble? latest = null;
+
+            while (_queue.TryDequeue(out var rumble))
+            {
+                latest = rumble;
+            }
+
+            if (!latest.HasValue)
+            {
+                return false;
+            }
+
+            Encode(rumbleData, latest.Value);
 
             return true;
         }
