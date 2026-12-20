@@ -851,7 +851,7 @@ public class JoyconManager
 
             if (controller.Config.AutoPowerOff)
             {
-                controller.RequestPowerOff();
+                controller.RequestShutdown("app closing");
             }
         }
 
@@ -862,7 +862,7 @@ public class JoyconManager
         {
             if (controller.Config.AutoPowerOff)
             {
-                controller.WaitPowerOff(timeoutPowerOff);
+                controller.WaitShutdown(timeoutPowerOff);
 
                 timeoutPowerOff -= (int)timeSincePowerOff.ElapsedMilliseconds;
                 if (timeoutPowerOff < 0)

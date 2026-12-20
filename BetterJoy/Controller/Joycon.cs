@@ -262,7 +262,8 @@ public class Joycon
 
     private volatile bool _pauseSendCommands;
     private volatile bool _sendCommandsPaused;
-    private volatile bool _requestPowerOff;
+    private volatile bool _shutdownRequested;
+    private volatile string? _shutdownReason;
     private long _rumbleSuppressUntil;
     private volatile bool _requestSetLEDByPadID;
 
@@ -890,12 +891,21 @@ public class Joycon
         return true;
     }
 
-    public void RequestPowerOff()
+    // The Shutdown event: something requested the controller to turn off.
+    // Logs who asked, then sends the native power-off command (HCI 0x00).
+    private bool Shutdown(string reason)
     {
-        _requestPowerOff = true;
+        Log($"Shutting down: {reason}.");
+        return PowerOff();
     }
 
-    public void WaitPowerOff(int timeoutMs)
+    public void RequestShutdown(string reason)
+    {
+        _shutdownReason = reason;
+        _shutdownRequested = true;
+    }
+
+    public void WaitShutdown(int timeoutMs)
     {
         _receiveReportsThread?.Join(timeoutMs);
     }
@@ -1506,7 +1516,7 @@ public class Joycon
     {
         var timestampNow = Stopwatch.GetTimestamp();
 
-        bool powerOff = false;
+        string? shutdownReason = null;
 
         // Auto power-off: after inactivity, send the controller the native
         // shutdown command (subcommand 0x06, HCI state 0x00) — the same one
@@ -1517,26 +1527,26 @@ public class Joycon
             var timeSinceActivityMs = TimestampToMs(timestampNow - _timestampActivity);
             if (timeSinceActivityMs > Config.PowerOffInactivityMins * 60 * 1000)
             {
-                powerOff = true;
+                shutdownReason = "inactivity";
             }
         }
 
         // Holding Home long is just another trigger for the same shutdown.
-        if (!powerOff &&
+        if (shutdownReason == null &&
             _buttons[(int)Button.Home] &&
             TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
         {
-            powerOff = true;
+            shutdownReason = "Home held";
         }
 
-        if (powerOff)
+        if (shutdownReason != null)
         {
             if (IsJoined)
             {
-                Other.RequestPowerOff();
+                Other.RequestShutdown(shutdownReason);
             }
 
-            RequestPowerOff();
+            RequestShutdown(shutdownReason);
         }
 
         RemapButtons();
@@ -1864,10 +1874,10 @@ public class Joycon
             }
 
             // Requests here since we need to read and write, otherwise not thread safe
-            bool requestPowerOff = _requestPowerOff;
+            bool shutdownRequested = _shutdownRequested;
             bool requestSetLEDByPadID = _requestSetLEDByPadID;
 
-            if (requestPowerOff || requestSetLEDByPadID)
+            if (shutdownRequested || requestSetLEDByPadID)
             {
                 if (!timeSinceRequest.IsRunning || timeSinceRequest.ElapsedMilliseconds > 500)
                 {
@@ -1880,10 +1890,10 @@ public class Joycon
 
                     bool requestSuccess = false;
 
-                    if (requestPowerOff)
+                    if (shutdownRequested)
                     {
-                requestSuccess = PowerOff();
-                        DebugPrint($"Request PowerOff: ok={requestSuccess}", DebugType.Comms);
+                        requestSuccess = Shutdown(_shutdownReason ?? "requested");
+                        DebugPrint($"Request Shutdown: ok={requestSuccess}", DebugType.Comms);
 
                         if (requestSuccess)
                         {
@@ -1917,10 +1927,10 @@ public class Joycon
             // and to avoid thread safety issues with hidapi as we're doing both read/write
             if (timeSinceError.ElapsedMilliseconds > dropAfterMs)
             {
-                if (requestPowerOff || (IsUSB && reconnectAttempts >= 3))
+                if (shutdownRequested || (IsUSB && reconnectAttempts >= 3))
                 {
                     Log("Dropped.", LogLevel.Warning);
-                    Drop(!requestPowerOff, false);
+                    Drop(!shutdownRequested, false);
 
                     // exit
                     continue;
