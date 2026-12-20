@@ -11,6 +11,10 @@ The user's hypothesis: thread concurrency / the pause handshake
 (`_pauseSendCommands` / `_sendCommandsPaused` — the send thread sleeps until
 the receive thread releases it).
 
+Reproduced on **both transports (Bluetooth and USB cable)** — so it is not a
+Bluetooth bandwidth issue; it points at the code path (send thread / pause /
+lock).
+
 ## Facts checked (2026-12-19)
 
 - The event-driven rumble pump (`_rumbleSignal` semaphore, `Wait(50)`) is
