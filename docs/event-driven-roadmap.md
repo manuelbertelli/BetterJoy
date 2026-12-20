@@ -48,6 +48,12 @@ Replace the `Stopwatch` error-window polling in `ReceiveReports` and the
 `_attachFailures` 30s window with `AttachFailed` / `AttachSucceeded` /
 `DeviceDropped` events. The delayed retry is already `Task.Delay` → channel.
 
+**Assessment (8.7.0): left as-is for now.** `timeSinceError` is a
+per-transport time threshold inside the read loop (USB 1.5 s / BT 3 s) and
+`_attachFailures` is a 30 s loop-protection window. Converting them to events
+would add state rather than remove it, and would need hardware validation;
+proposal is to keep it for a later release.
+
 ## 4. Config/ApplyConfig: single-flight event — **implemented (8.7.0)**
 
 The `async void` config handlers race (old `UdpServer.Stop()` disposes the new

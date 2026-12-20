@@ -48,6 +48,24 @@ validated on real hardware so it is not lost while the release is open.
     the ring stays off.
 - `App.config` comments updated ("bluetooth controllers" → "controllers").
 
+### Event-driven roadmap items 2, 4, 5
+
+- **Item 2 — send thread request queue.** The volatile flags
+  `_shutdownRequested` / `_shutdownReason` / `_requestSetLEDByPadID` became a
+  `ConcurrentQueue` of requests (`SetPlayerLED`, `Shutdown(reason)`) drained
+  by the receive thread (the single reader). The
+  `_pauseSendCommands` / `_sendCommandsPaused` handshake became a reentrant
+  `Lock` (`_deviceLock`) around `SubcommandWithResponse` / `USBCommandCheck` /
+  `Write` and the send thread writes (rumble dequeue included). *Pending
+  hardware validation (build `D:\BJ870-queue`).*
+- **Item 4 — config single-flight.** `Program.ApplyConfig()` now coalesces
+  concurrent applies (one run in flight; a request that arrives meanwhile
+  causes one more pass when it finishes). Fixes the `UdpServer.Stop()` /
+  `Start()` race coming from the `async void` config handlers.
+- **Item 5 — HID discovery off the UI thread.** The third-party controllers
+  list enumerates on `Task.Run` and updates the list back on the UI thread
+  (`Load` + refresh button), with a re-entry guard.
+
 ### From the 8.6.x line (since v8.6.0)
 
 - Steam-style persistent virtual pad: the virtual pad survives reconnects and
@@ -73,7 +91,7 @@ validated on real hardware so it is not lost while the release is open.
 ### Docs
 
 - `docs/adr-004-event-driven-controller-lifecycle.md`
-- `docs/event-driven-roadmap.md` (items 1 and 6 done; 2–5 pending)
+- `docs/event-driven-roadmap.md` (items 1, 2, 4, 5, 6; item 3 assessed)
 - `docs/code-review-8.6.1.md`
 
 ## Validated on hardware (official Pro Controller)
@@ -87,5 +105,9 @@ validated on real hardware so it is not lost while the release is open.
 ## Pending (before the release)
 
 - Tag / rebuild the release artifacts for 8.7.0 (not done yet).
-- Roadmap items 2–5: send-command request queue, watchdog events,
-  config single-flight, HID enumeration off the UI thread.
+- Validate item 2 on hardware (rumble, HomeLEDOn config change, shutdown,
+  BT↔USB switch).
+- Roadmap item 3 (reconnect/watchdog events) — assessed and left as-is for
+  now: `timeSinceError` is a per-transport time threshold inside the read loop
+  (USB 1.5 s / BT 3 s) and `_attachFailures` is a 30 s loop-protection window;
+  turning them into events would add state rather than remove it.
