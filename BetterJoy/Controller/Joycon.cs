@@ -113,10 +113,7 @@ public class Joycon
         Disconnected
     }
 
-    private const int DeviceErroredCode = -100; // custom error
-
     private const int ReportLength = 49;
-    private const int ResponseTimeoutMs = 1000;
     private const int FirstReportTimeoutMs = 8000;
 
     private readonly int _CommandLength;
@@ -138,11 +135,6 @@ public class Joycon
     private readonly bool[] _buttonsRemapped = new bool[20];
 
     private readonly float[] _curRotation = [0, 0, 0, 0, 0, 0]; // Filtered motion data
-
-    private static readonly byte[] _stopRumbleBuf = [0x0, 0x1, 0x40, 0x40, 0x0, 0x1, 0x40, 0x40]; // Stop rumble
-    private readonly byte[] _rumbleBuf;
-    private readonly byte[] _lastRumbleSent = new byte[8]; // dedupe: last rumble value applied
-    private bool _hasRumbleSent;
 
     private readonly Dictionary<int, bool> _mouseToggleBtn = [];
 
@@ -182,9 +174,7 @@ public class Joycon
     private readonly MainForm _form;
     private readonly ILogger? _logger;
 
-    private byte _globalCount;
-
-    private readonly IControllerDevice _device;
+    private readonly ControllerTransport _transport;
     private bool _hasShaked;
 
     public readonly bool IsThirdParty;
@@ -196,9 +186,6 @@ public class Joycon
     public OutputControllerXbox360 OutXbox => Controller.OutXbox;
     private readonly Lock _updateInputLock = new();
     private readonly Lock _ctsCommunicationsLock = new();
-    // Serializes device writes (and their ACK reads) between the send and the
-    // receive threads: replaces the old pause handshake.
-    private readonly Lock _deviceLock = new();
 
     public int PacketCounter;
 
@@ -306,10 +293,7 @@ public class Joycon
 
         SerialNumber = serialNum;
         SerialOrMac = serialNum;
-        _device = device;
         _rumbles = new RumbleQueue();
-        _rumbleBuf = new byte[_stopRumbleBuf.Length];
-        StopRumbleInSubcommands();
 
         for (var i = 0; i < _buttonsDownTimestamp.Length; i++)
         {
@@ -330,6 +314,15 @@ public class Joycon
         _CommandLength = isUSB ? 64 : 49;
         _dropAfterMs = IsUSB ? 1500 : 3000;
         _MixedComsLength = Math.Max(ReportLength, _CommandLength);
+
+        _transport = new ControllerTransport(
+            device,
+            isUSB,
+            _CommandLength,
+            () => IsDeviceError,
+            () => $"Device unavailable: {State}",
+            msg => DebugPrint(msg, DebugType.Comms),
+            msg => Log(msg, LogLevel.Error));
 
         TimestampCreation = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
     }
@@ -530,7 +523,7 @@ public class Joycon
 
         try
         {
-            if (!_device.IsValid)
+            if (!_transport.IsValid)
             {
                 throw new DeviceNullHandleException("reset hidapi");
             }
@@ -663,7 +656,7 @@ public class Joycon
 
             for (int tries = 0; ; ++tries)
             {
-                var response = SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false);
+                var response = _transport.SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false);
 
                 if (response != null && response.Payload.Length >= 10)
                 {
@@ -712,14 +705,14 @@ public class Joycon
     {
         // Handshake: the controller ignores other USB commands on a fresh
         // session until this succeeds (dekuNukem USB-HID notes).
-        if (USBCommandCheck(0x02) == 0)
+        if (_transport.USBCommandCheck(0x02) == 0)
         {
             throw new DeviceComFailedException("reset handshake");
         }
 
         // 3Mbit baud rate. Required: without the baud switch the controller
         // stops answering subcommands (SPI reads, report mode, LEDs...).
-        if (USBCommandCheck(0x03) == 0)
+        if (_transport.USBCommandCheck(0x03) == 0)
         {
             throw new DeviceComFailedException("reset baud rate");
         }
@@ -728,7 +721,7 @@ public class Joycon
         // controller sometimes needs a moment to settle after the switch, so
         // retry with a short delay before giving up (the HCI reset then
         // re-enumerates the device and the next session answers).
-        for (int tries = 0; USBCommandCheck(0x02) == 0; ++tries)
+        for (int tries = 0; _transport.USBCommandCheck(0x02) == 0; ++tries)
         {
             if (tries >= 3)
             {
@@ -739,7 +732,7 @@ public class Joycon
         }
 
         // Prevent HID timeout: keep the Pro Controller on USB.
-        if (!USBCommand(0x04)) // does not send a response
+        if (!_transport.USBCommand(0x04)) // does not send a response
         {
             throw new DeviceComFailedException("reset usb only");
         }
@@ -751,14 +744,14 @@ public class Joycon
         byte[] btmac_host = Program.BtMac.GetAddressBytes();
 
         // send host MAC and acquire Joycon MAC
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x01, btmac_host[5], btmac_host[4], btmac_host[3], btmac_host[2], btmac_host[1], btmac_host[0]]);
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x02]); // LTKhash
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x01, btmac_host[5], btmac_host[4], btmac_host[3], btmac_host[2], btmac_host[1], btmac_host[0]]);
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x02]); // LTKhash
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
     }
 
     public bool SetPlayerLED(byte leds = 0x00)
     {
-        return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
+        return _transport.SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
     }
 
     public bool SetHomeLight(bool on, bool checkResponse = false)
@@ -792,14 +785,14 @@ public class Joycon
         // not swallowed by a fast burst (observed on close).
         if (checkResponse)
         {
-            return SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
+            return _transport.SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
         }
 
-        int length = Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
+        int length = _transport.Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
 
         if (length <= 0)
         {
-            Log($"SetHomeLight write error: {ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
+            Log($"SetHomeLight write error: {_transport.ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
         }
 
         return true;
@@ -807,8 +800,8 @@ public class Joycon
 
     private bool SetHCIState(byte state)
     {
-        StopRumbleInSubcommands();
-        return SubcommandWithResponse(SubCommandOperation.SetHCIState, [state]) != null;
+        _transport.StopRumbleInSubcommands();
+        return _transport.SubcommandWithResponse(SubCommandOperation.SetHCIState, [state]) != null;
     }
 
     private void SetMotion(bool enable)
@@ -818,7 +811,7 @@ public class Joycon
             return;
         }
 
-        SubcommandWithResponse(SubCommandOperation.EnableIMU, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.EnableIMU, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void SetMotionSensitivity()
@@ -835,49 +828,18 @@ public class Joycon
             0x01, // gyroscope performance rate : 0x00 = 833hz, 0x01 = 208hz (default)
             0x01  // accelerometer anti-aliasing filter bandwidth : 0x00 = 200hz, 0x01 = 100hz (default)
         ];
-        SubcommandWithResponse(SubCommandOperation.SetIMUSensitivity, buf);
+        _transport.SubcommandWithResponse(SubCommandOperation.SetIMUSensitivity, buf);
     }
 
     private void SetRumble(bool enable, bool checkResponse = true)
     {
         if (checkResponse)
         {
-            SubcommandWithResponse(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
+            _transport.SubcommandWithResponse(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
             return;
         }
 
-        Subcommand(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
-    }
-
-    // Native rumble update: the "rumble only" output report (0x10) carries the
-    // 8-byte rumble data with no subcommand and no ACK. hid-nintendo uses this
-    // for every rumble update; EnableVibration (0x48) is only sent once at
-    // init (SetFeatures), not on every update.
-    private int SendRumbleOnly()
-    {
-        Span<byte> buf = stackalloc byte[_CommandLength];
-        buf.Clear();
-
-        buf[0] = 0x10; // JC_OUTPUT_RUMBLE_ONLY
-        buf[1] = (byte)(_globalCount & 0x0F);
-        ++_globalCount;
-        _rumbleBuf.CopyTo(buf[2..]);
-
-        return Write(buf);
-    }
-
-    private void IgnoreRumbleInSubcommands()
-    {
-        Array.Clear(_rumbleBuf);
-    }
-
-    private void StopRumbleInSubcommands()
-    {
-        Array.Copy(_stopRumbleBuf, _rumbleBuf, _rumbleBuf.Length);
-        // The next subcommand carries this stop sequence, so the controller's
-        // rumble is about to be cleared: make the send thread re-apply the
-        // game's value afterwards instead of swallowing it as a duplicate.
-        _hasRumbleSent = false;
+        _transport.Subcommand(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void SetNFCIR(bool enable)
@@ -887,17 +849,17 @@ public class Joycon
             return;
         }
 
-        SubcommandWithResponse(SubCommandOperation.SetMCUState, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.SetMCUState, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private bool SetReportMode(InputReportMode reportMode, bool checkResponse = true)
     {
         if (checkResponse)
         {
-            return SubcommandWithResponse(SubCommandOperation.SetReportMode, [(byte)reportMode]) != null;
+            return _transport.SubcommandWithResponse(SubCommandOperation.SetReportMode, [(byte)reportMode]) != null;
         }
 
-        Subcommand(SubCommandOperation.SetReportMode, [(byte)reportMode]);
+        _transport.Subcommand(SubCommandOperation.SetReportMode, [(byte)reportMode]);
         return true;
     }
 
@@ -907,7 +869,7 @@ public class Joycon
 
         for (var i = 0; i < 5; ++i)
         {
-            response = SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false); //Uses response
+            response = _transport.SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false); //Uses response
 
             if (response == null)
             {
@@ -950,7 +912,7 @@ public class Joycon
 
     private void SetLowPowerState(bool enable)
     {
-        SubcommandWithResponse(SubCommandOperation.EnableLowPowerMode, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.EnableLowPowerMode, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void BTActivate()
@@ -961,8 +923,8 @@ public class Joycon
         }
 
         // Allow device to talk to BT again
-        USBCommand(0x05);
-        USBCommand(0x06);
+        _transport.USBCommand(0x05);
+        _transport.USBCommand(0x06);
     }
 
     public bool PowerOff()
@@ -974,7 +936,7 @@ public class Joycon
 
         Log("Powering off.");
 
-        if (!SetHCIState(0x00) && _device.GetErrorCode() != IControllerDevice.DeviceNotConnectedErrorCode)
+        if (!SetHCIState(0x00) && _transport.GetErrorCode() != IControllerDevice.DeviceNotConnectedErrorCode)
         {
             return false;
         }
@@ -1055,10 +1017,10 @@ public class Joycon
             DisconnectViGEm();
         }
 
-        StopRumbleInSubcommands();
+        _transport.StopRumbleInSubcommands();
         _rumbles.Clear();
 
-        if (_device.IsValid)
+        if (_transport.IsValid)
         {
             if (shutdown && IsDeviceReady)
             {
@@ -1069,7 +1031,7 @@ public class Joycon
 
             if (close)
             {
-                _device.Dispose();
+                _transport.Dispose();
             }
         }
 
@@ -1096,9 +1058,9 @@ public class Joycon
         }
 
         // Read is blocking, interrupt it to close the ReceiveReports thread
-        if (_device.IsValid)
+        if (_transport.IsValid)
         {
-            _device.InterruptRead(true);
+            _transport.InterruptRead(true);
         }
 
         if (waitThreads)
@@ -1109,9 +1071,9 @@ public class Joycon
             _sendCommandsThread = null;
 
             // Allow reads on the device again
-            if (_device.IsValid)
+            if (_transport.IsValid)
             {
-                _device.InterruptRead(false);
+                _transport.InterruptRead(false);
             }
 
             lock (_ctsCommunicationsLock)
@@ -1199,13 +1161,13 @@ public class Joycon
     // Run from poll thread
     private ReceiveError ReceiveRaw(Span<byte> buf)
     {
-        if (!_device.IsValid)
+        if (!_transport.IsValid)
         {
             return ReceiveError.InvalidHandle;
         }
 
         // The controller should report back at 60hz or between 60-120hz for the Pro Controller in USB
-        var length = Read(buf, _dropAfterMs);
+        var length = _transport.Read(buf, _dropAfterMs);
 
         if (length < 0)
         {
@@ -1899,9 +1861,9 @@ public class Joycon
 
             if (Program.IsSuspended)
             {
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
                 }
 
                 Thread.Sleep(10);
@@ -1912,19 +1874,18 @@ public class Joycon
             // reconnect): wait for the device lock instead of the old pause
             // handshake. The rumble buffer is shared with the receive thread's
             // subcommands, so the dequeue is inside the lock too.
-            lock (_deviceLock)
+            lock (_transport.Lock)
             {
                 var sendRumble = false;
 
                 if (!timeSinceRumble.IsRunning || timeSinceRumble.ElapsedMilliseconds > SendRumbleIntervalMs)
                 {
-                    if (_rumbles.TryDequeueLast(_rumbleBuf))
+                    if (_rumbles.TryDequeueLast(_transport.RumbleBuffer))
                     {
                         // ViGEm re-raises the same feedback value every frame;
                         // only send when it changed from what is applied.
-                        sendRumble = !_hasRumbleSent || !_rumbleBuf.AsSpan().SequenceEqual(_lastRumbleSent);
-                        _rumbleBuf.CopyTo(_lastRumbleSent, 0);
-                        _hasRumbleSent = true;
+                        sendRumble = _transport.IsRumbleChanged();
+                        _transport.CommitRumble();
                         timeSinceRumble.Restart();
                     }
                 }
@@ -1949,10 +1910,10 @@ public class Joycon
                     // rumble-only report (0x10, no subcommand, no ACK).
                     if (!subCommandSent)
                     {
-                        SendRumbleOnly();
+                        _transport.SendRumbleOnly();
                     }
 
-                    IgnoreRumbleInSubcommands();
+                    _transport.IgnoreRumbleInSubcommands();
                 }
             }
 
@@ -2004,9 +1965,9 @@ public class Joycon
             {
                 bool requestSuccess;
 
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
 
                     if (request.Kind == SendRequestKind.Shutdown)
                     {
@@ -2050,9 +2011,9 @@ public class Joycon
                     continue;
                 }
 
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
 
                     if (IsUSB)
                     {
@@ -2423,8 +2384,8 @@ public class Joycon
         // right after the virtual device is created) for the first 2 seconds.
         _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
 
-        // Note: the receive phase is blocking and interruptible since the
-        // upstream "read interrupt" change (BlockingRead + InterruptRead).
+        // Note: the receive phase is blocking and interruptible via the
+        // transport's InterruptRead (upstream "read interrupt" change).
 
         _receiveReportsThread = new Thread(
             () =>
@@ -2595,73 +2556,6 @@ public class Joycon
         _rumbleSignal.Release();
     }
 
-    private int Subcommand(SubCommandOperation sc, ReadOnlySpan<byte> bufParameters, bool print = true)
-    {
-        if (!_device.IsValid)
-        {
-            return DeviceErroredCode;
-        }
-
-        var subCommandPacket = new SubCommandPacket(sc, _globalCount, bufParameters, _rumbleBuf, IsUSB);
-        ++_globalCount;
-
-        if (print)
-        {
-            DebugPrint(subCommandPacket, DebugType.Comms);
-        }
-
-        int length = Write(subCommandPacket);
-
-        return length;
-    }
-
-    private SubCommandReturnPacket? SubcommandWithResponse(
-        SubCommandOperation operation,
-        ReadOnlySpan<byte> bufParameters,
-        bool print = true)
-    {
-        lock (_deviceLock)
-        {
-            Span<byte> responseBuf = stackalloc byte[ReportLength];
-            SubCommandReturnPacket? response = null;
-            int length = Subcommand(operation, bufParameters, print);
-
-            if (length <= 0)
-            {
-                DebugPrint($"Subcommand write error: {(length == 0 ? "No data written." : ErrorMessage())}", DebugType.Comms);
-
-                return null;
-            }
-
-            long writeTs = Stopwatch.GetTimestamp();
-            do
-            {
-                length = Read(responseBuf); //Returns < 1 on error, 0 on timeout
-
-                if (length < 0)
-                {
-                    DebugPrint($"Subcommand read error: {ErrorMessage()}", DebugType.Comms);
-
-                    return null;
-                }
-
-                if (SubCommandReturnPacket.TryConstruct(operation, responseBuf[..length], out response))
-                {
-                    if (print)
-                    {
-                        DebugPrint(response, DebugType.Comms);
-                    }
-
-                    return response;
-                }
-            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs);
-
-            DebugPrint("No response.", DebugType.Comms);
-
-            return response;
-        }
-    }
-
     private bool CalibrationDataSupported()
     {
         return !IsThirdParty && (IsJoycon || IsPro || IsN64);
@@ -2721,7 +2615,7 @@ public class Joycon
                 throw new DeviceComFailedException("first input report");
             }
 
-            int length = Read(report, Math.Min(remainingMs, 100));
+            int length = _transport.Read(report, Math.Min(remainingMs, 100));
             if (length > 0)
             {
                 DebugPrint($"wait-first-report: type=0x{report[0]:X2} len={length} elapsed={elapsedMs}ms", DebugType.Comms);
@@ -2758,8 +2652,8 @@ public class Joycon
 
         // Sticks axis
         {
-            var userStickData = ReadSPICheck(SPIPage.UserStickCalibration, ref ok);
-            var factoryStickData = ReadSPICheck(SPIPage.FactoryStickCalibration, ref ok);
+            var userStickData = _transport.ReadSPICheck(SPIPage.UserStickCalibration, ref ok);
+            var factoryStickData = _transport.ReadSPICheck(SPIPage.FactoryStickCalibration, ref ok);
 
             PrintArray<byte>(userStickData.AsSpan(), DebugType.Comms, "User stick cal raw: {0:S}");
             PrintArray<byte>(factoryStickData.AsSpan(), DebugType.Comms, "Factory stick cal raw: {0:S}");
@@ -2816,7 +2710,7 @@ public class Joycon
         // Looks like the range is a 12 bits precision ratio.
         // I suppose the right way to interpret it is as a float by dividing it by 0xFFF
         {
-            var factoryDeadzoneData = ReadSPICheck(SPIPage.StickDeadZone, ref ok);
+            var factoryDeadzoneData = _transport.ReadSPICheck(SPIPage.StickDeadZone, ref ok);
 
             var offset = IsLeft ? 0 : 0x12;
 
@@ -2835,7 +2729,7 @@ public class Joycon
         // Gyro and accelerometer
         if (MotionSupported())
         {
-            var userSensorData = ReadSPICheck(SPIPage.UserMotionCalibration, ref ok);
+            var userSensorData = _transport.ReadSPICheck(SPIPage.UserMotionCalibration, ref ok);
             var sensorData = new ReadOnlySpan<byte>(userSensorData, 2, 24);
 
             if (ok)
@@ -2846,7 +2740,7 @@ public class Joycon
                 }
                 else
                 {
-                    var factorySensorData = ReadSPICheck(SPIPage.FactoryMotionCalibration, ref ok);
+                    var factorySensorData = _transport.ReadSPICheck(SPIPage.FactoryMotionCalibration, ref ok);
                     sensorData = new ReadOnlySpan<byte>(factorySensorData, 0, 24);
 
                     DebugPrint("Retrieve factory sensors calibration data.", DebugType.Comms);
@@ -2894,173 +2788,6 @@ public class Joycon
             calibrationType = _motionCalibrated ? "user" : _DumpedCalibration ? "controller" : "default";
             Log($"Using {calibrationType} sensors calibration.");
         }
-    }
-
-    private int Read(Span<byte> response, int timeoutMilliseconds = 100)
-    {
-        if (response.Length < ReportLength)
-        {
-            throw new IndexOutOfRangeException();
-        }
-
-        if (IsDeviceError)
-        {
-            return DeviceErroredCode;
-        }
-
-        if (timeoutMilliseconds < 0)
-        {
-            timeoutMilliseconds = -1; // blocking read
-        }
-
-        return _device.ReadTimeout(response, ReportLength, timeoutMilliseconds);
-    }
-
-    private int BlockingRead(Span<byte> response) => Read(response, -1);
-
-    private int Write(ReadOnlySpan<byte> command)
-    {
-        if (command.Length < _CommandLength)
-        {
-            throw new IndexOutOfRangeException();
-        }
-
-        if (IsDeviceError)
-        {
-            return DeviceErroredCode;
-        }
-
-        lock (_deviceLock)
-        {
-            return _device.Write(command, _CommandLength);
-        }
-    }
-
-    private string ErrorMessage()
-    {
-        if (IsDeviceError)
-        {
-            return $"Device unavailable: {State}";
-        }
-
-        if (!_device.IsValid)
-        {
-            return "Null handle";
-        }
-
-        return _device.GetError();
-    }
-
-    private bool USBCommand(byte command, bool print = true)
-    {
-        if (!_device.IsValid)
-        {
-            return false;
-        }
-
-        Span<byte> buf = stackalloc byte[_CommandLength];
-        buf.Clear();
-
-        buf[0] = 0x80;
-        buf[1] = command;
-
-        if (print)
-        {
-            DebugPrint($"USB command {command:X2} sent.", DebugType.Comms);
-        }
-
-        int length = Write(buf);
-
-        return length > 0;
-    }
-
-    private int USBCommandCheck(byte command, bool print = true)
-    {
-        Span<byte> response = stackalloc byte[ReportLength];
-
-        return USBCommandCheck(command, response, print);
-    }
-
-    private int USBCommandCheck(byte command, Span<byte> response, bool print = true)
-    {
-        lock (_deviceLock)
-        {
-            if (!USBCommand(command, print))
-            {
-                DebugPrint($"USB command write error: {ErrorMessage()}", DebugType.Comms);
-                return 0;
-            }
-
-            int length;
-            bool responseFound;
-            long writeTs = Stopwatch.GetTimestamp();
-
-            do
-            {
-                length = Read(response);
-                responseFound = length > 1 && response[0] == 0x81 && response[1] == command;
-
-                if (length < 0)
-                {
-                    DebugPrint($"USB command read error: {ErrorMessage()}", DebugType.Comms);
-                }
-
-            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs && !responseFound && length >= 0);
-
-            if (!responseFound)
-            {
-                DebugPrint("No USB response.", DebugType.Comms);
-                return 0;
-            }
-
-            if (print)
-            {
-                PrintArray<byte>(
-                    response[1..length],
-                    DebugType.Comms,
-                    $"USB response ID {response[0]:X2}. Data: {{0:S}}"
-                );
-            }
-
-            return length;
-        }
-    }
-
-    private byte[] ReadSPICheck(SPIPage page, ref bool ok, bool print = false)
-    {
-        var readBuf = new byte[page.PageSize];
-        if (!ok)
-        {
-            return readBuf;
-        }
-
-        SubCommandReturnPacket? response;
-
-        ok = false;
-        for (var i = 0; i < 5; ++i)
-        {
-            response = SubcommandWithResponse(SubCommandOperation.SPIFlashRead, page, false); //Uses response
-            if (response != null &&
-                response.Length >= SubCommandReturnPacket.MinimumSubcommandReplySize + page.PageSize &&
-                response.Payload[0] == page.LowAddress &&
-                response.Payload[1] == page.HighAddress)
-            {
-                ok = true;
-
-                if (print)
-                {
-                    PrintArray<byte>(readBuf.AsSpan(0, page.PageSize), DebugType.Comms);
-                }
-
-                response.Payload.Slice(5, page.PageSize).CopyTo(readBuf);
-
-                return readBuf;
-            }
-        }
-
-        Log("ReadSPI error.", LogLevel.Error);
-
-        return readBuf;
     }
 
     private void PrintArray<T>(

@@ -71,8 +71,12 @@ threads, the calibration state, the AHRS filter, the deadzone/range math and the
 - **Slice 2 (output mapping) — done:** `MapToXbox360Input`/`MapToDualShock4Input`
   moved into the pure `ControllerOutputMapper` + `ControllerMappingSnapshot`
   (see `ControllerOutputMapperTests`).
-- Extracting the read loop itself (`ReceiveReports`/`SendCommands`) behind a
-  transport port with a scripted-report fake for full read-path tests.
+- **Slice 3 (transport protocol) — done:** the byte-level Joy-Con protocol
+  (subcommand/USB-command framing + ACK reads, SPI reads, rumble-only reports,
+  rumble dedupe) moved into `ControllerTransport` — an `IControllerDevice`
+  adapter (see `ControllerTransportTests` against a scripted `FakeControllerDevice`).
+- Extracting the read/send loop threads themselves (`ReceiveReports`/`SendCommands`)
+  behind a transport port for full read-path tests.
 - Extracting the lifecycle (`ControllerSession`) into its own domain.
 - Moving the nested `Joycon.Button`/`ControllerType` enums to the domain layer.
 - A WinForms port for `MainForm`/`Screen`/tooltips.

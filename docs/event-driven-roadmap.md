@@ -125,8 +125,13 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
   - **Slice 2 (output mapping) — done:** extracted `MapToXbox360Input` /
     `MapToDualShock4Input` into the pure `ControllerOutputMapper` +
     `ControllerMappingSnapshot` (`Controller/Mapping/`), covered by
-    `ControllerOutputMapperTests`. Remaining slices (read loop, lifecycle and
-    WinForms ports) stay under issue #5.
+    `ControllerOutputMapperTests`.
+  - **Slice 3 (transport protocol) — done:** extracted the Joy-Con HID protocol
+    (subcommand/USB-command framing + ACK reads, SPI reads, rumble-only reports
+    and rumble dedupe) into `ControllerTransport`, an adapter over the
+    `IControllerDevice` port; covered by `ControllerTransportTests` against a
+    scripted `FakeControllerDevice`. Remaining slices (read/send loop threads,
+    lifecycle and WinForms ports) stay under issue #5.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam
