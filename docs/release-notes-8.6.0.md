@@ -42,7 +42,8 @@ validated on real hardware (official Pro Controller, USB and Bluetooth).
 
 **Latency**
 - Event-driven report reading (blocking in the kernel instead of
-  non-blocking + sleep 5ms) and receive thread at `AboveNormal`.
+  non-blocking + sleep 5ms). The unmeasured `AboveNormal` receive-thread
+  priority was dropped in the rebase.
 - Measured pipeline: **0.01–0.05 ms p95** (the floor is the controller's rate:
   ~15 ms/report on BT, ~8–16 ms on USB — same as Steam).
 

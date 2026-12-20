@@ -83,10 +83,11 @@ Full BT session (pairing + connect + close), summary via
 | Calibration | same values from the chip via BT ✔ |
 | LED off on close | controller ACK confirmed (`Echo 38`) ✔ |
 
-**Pending:** controller power-off/power-on cycles (power off via Home →
-reconnect via button) to close the validation of problem (B) over BT.
+**Resolved (8.7.0):** controller power-off/power-on cycles over BT and USB are
+validated (`AutoPowerOff` native shutdown; see `docs/release-notes-8.7.0.md`).
 
 ## 5. Observed pending items
 
-- Power off/on cycles over Bluetooth (pending test with the user).
-- A/B comparison with Steam in a real game (pending).
+- Power off/on cycles over Bluetooth — **validated in 8.7.0**.
+- A/B comparison with Steam — rumble feel compared by the user in 8.7.0
+  ("same as Steam"); a full latency A/B remains unmeasured.

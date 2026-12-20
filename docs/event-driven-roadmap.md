@@ -3,8 +3,8 @@
 Moving BetterJoy to an event-driven design. Priorities tie back to the
 2026-12-19 adversarial code review.
 
-Status for 8.7.0: items **1** and **6** are done and validated on hardware
-(see `docs/release-notes-8.7.0.md`). Items 2–5 are still pending.
+Status for 8.7.0: items **1, 2, 4, 5 and 6** are done and validated on hardware
+(see `docs/release-notes-8.7.0.md`); item **3** was assessed and left as-is.
 
 ## 1. Controller lifecycle: transport vs logical controller — **done (8.7.0)**
 
@@ -23,9 +23,9 @@ Validated on hardware (official Pro Controller):
 - Removed park/adopt (`_parkedOutputs`, `ParkViGEm`, `AdoptOutputs`),
   dedupe/replace and the mutable `PadId`.
 
-## 2. Send thread: single request queue instead of flags + pause handshake — **implemented (8.7.0), pending hardware validation**
+## 2. Send thread: single request queue instead of flags + pause handshake — **implemented and validated (8.7.0)**
 
-`SendCommands` currently polls `_requestPowerOff`, `_requestSetLEDByPadID`,
+`SendCommands` used to poll `_requestPowerOff`, `_requestSetLEDByPadID`,
 `_pauseSendCommands`/`_sendCommandsPaused` and sleeps in the pause branch. Plan:
 one bounded request channel (LED off, player LED, power off, rumble packet,
 pause/resume); the send thread only drains it. Removes several volatile flags
@@ -40,7 +40,7 @@ Implemented: `ConcurrentQueue<SendRequest>` (`SetPlayerLED`, `Shutdown(reason)`)
 drained by the receive thread under the 500 ms retry gate; the pause handshake
 was replaced by `_deviceLock` (a reentrant `Lock`) taken by
 `SubcommandWithResponse` / `USBCommandCheck` / `Write` and by the send thread
-around its writes (rumble dequeue included). Pending hardware validation.
+around its writes (rumble dequeue included). Validated on hardware (USB + BT).
 
 ## 3. Reconnect/watchdog: events instead of `timeSinceError` + window
 
@@ -90,8 +90,9 @@ re-entry guard and an `IsDisposed` check.
   `RequestShutdown(reason)` → `Shutdown(reason)` logs the reason
   (`app closing`, `inactivity`, `Home held`).
 
-Already event-driven: input read (blocking read wakes on report), rumble pump
-(semaphore), HID notification loop (channel), DSU server (async/channels).
+Already event-driven: input read (timed blocking read wakes on report or
+timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
+(async/channels).
 
 ## Future / not scoped to 8.7.0
 

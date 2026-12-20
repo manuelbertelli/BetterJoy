@@ -36,8 +36,9 @@ path. **None justifies delaying the 8.6.0 release.** If a measurable gain beyond
 that is wanted, the next step is a CPU profile under load (`dotnet-trace`),
 which has not been measured yet.
 
-## Pending updates in the docs
+## Pending updates in the docs — done
 
 - README: the requirement became **.NET 11 Desktop Runtime** (upstream moved from
-  net10 → net11 in the rebase).
-- Release notes 8.6.0: mention the rebased base (net11 + read interrupt).
+  net10 → net11 in the rebase). ✅ applied.
+- Release notes 8.6.0: mention the rebased base (net11 + read interrupt). ✅
+  applied ("## Base" section).

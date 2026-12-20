@@ -37,6 +37,9 @@ logic verified by inspection, build and the test suite.
 
 ## Reconnect storm (reported by the user) — fixed Steam-style
 
+> **Superseded in 8.7.0 by ADR-004** (`ControllerSession`): the park/adopt
+> mechanism below was replaced. Kept for history.
+
 At low battery the controller drops and reconnects over and over. Each cycle
 re-plugged the virtual pad and re-fired buttons (Home/Guide opens the Game
 Bar, stick clicks recenter the mouse, random clicks on screen).

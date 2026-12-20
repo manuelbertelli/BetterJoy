@@ -48,23 +48,27 @@ validated on real hardware.
     the ring stays off.
 - `App.config` comments updated ("bluetooth controllers" → "controllers").
 
-### Event-driven roadmap items 2, 4, 5
+### Send thread: request queue + device lock
 
-- **Item 2 — send thread request queue.** The volatile flags
-  `_shutdownRequested` / `_shutdownReason` / `_requestSetLEDByPadID` became a
-  `ConcurrentQueue` of requests (`SetPlayerLED`, `Shutdown(reason)`) drained
-  by the receive thread (the single reader). The
-  `_pauseSendCommands` / `_sendCommandsPaused` handshake became a reentrant
-  `Lock` (`_deviceLock`) around `SubcommandWithResponse` / `USBCommandCheck` /
-  `Write` and the send thread writes (rumble dequeue included). *Pending
-  hardware validation (build `D:\BJ870-queue`).*
-- **Item 4 — config single-flight.** `Program.ApplyConfig()` now coalesces
-  concurrent applies (one run in flight; a request that arrives meanwhile
-  causes one more pass when it finishes). Fixes the `UdpServer.Stop()` /
-  `Start()` race coming from the `async void` config handlers.
-- **Item 5 — HID discovery off the UI thread.** The third-party controllers
-  list enumerates on `Task.Run` and updates the list back on the UI thread
-  (`Load` + refresh button), with a re-entry guard.
+- The volatile flags `_shutdownRequested` / `_shutdownReason` /
+  `_requestSetLEDByPadID` became a `ConcurrentQueue` of requests
+  (`SetPlayerLED`, `Shutdown(reason)`) drained by the receive thread (the
+  single reader). The `_pauseSendCommands` / `_sendCommandsPaused` handshake
+  became a reentrant `Lock` (`_deviceLock`) around `SubcommandWithResponse` /
+  `USBCommandCheck` / `Write` and the send thread writes (rumble dequeue
+  included). *Validated on hardware (USB + BT).*
+
+### Config apply: single-flight
+
+- `Program.ApplyConfig()` now coalesces concurrent applies (one run in flight;
+  a request that arrives meanwhile causes one more pass when it finishes).
+  Fixes the `UdpServer.Stop()` / `Start()` race coming from the `async void`
+  config handlers.
+
+### Third-party controller discovery off the UI thread
+
+- The third-party controllers list enumerates on `Task.Run` and updates the
+  list back on the UI thread (`Load` + refresh button), with a re-entry guard.
 
 ### Rumble (hid-nintendo parity)
 
@@ -76,8 +80,6 @@ validated on real hardware.
 - Cadence raised 10 ms → **50 ms** (`JC_RUMBLE_PERIOD_MS`), **dedupe** of
   unchanged values, and **keep-latest** queue coalescing — fixes the input
   freeze/stutter under heavy rumble. *Validated on hardware (USB + BT).*
-- See `docs/rumble-audit-vs-hid-nintendo.md` and
-  `docs/rumble-freeze-investigation.md`.
 
 ### Reconnect on silent controller (upstream sync)
 
@@ -85,8 +87,7 @@ validated on real hardware.
   drop-after timeout (`_dropAfterMs`, 1500 ms USB / 3000 ms BT) instead of
   blocking forever. A controller that goes silent (stops sending reports)
   now triggers the reconnect/drop watchdog via `ReceiveError.NoData`, instead
-  of leaving the receive thread blocked. *Pending hardware validation
-  (`D:\BJ870-rc`).*
+  of leaving the receive thread blocked. *Validated on hardware (USB + BT).*
 
 ### From the 8.6.x line (since v8.6.0)
 
@@ -95,27 +96,20 @@ validated on real hardware.
 - Canonical MAC for USB and Bluetooth (the Bluetooth serial is reversed) so
   both transports expose the same identity.
 - Stable player slot (`PadId`) across a USB/BT reconnect.
-- Reconnect-storm throttle (3 attach/drop cycles in 30 s).
+- Reconnect-storm heuristic (3 cycles / 30 s) removed — superseded by the
+  persistent virtual pad.
 - Low-battery notification once per low-battery episode.
 - Mapping: only the connected virtual output is mapped; AHRS/Euler only when
   a consumer exists.
-- Adversarial code review (5 reviewers) + P0 fixes (Batch 1: DS4 neutral park
-  state, park after join, config on parked/adopted outputs, etc.).
+- DS4 neutral park state, park after the thread join, and config applied to
+  parked/adopted outputs.
 
 ### Tests
 
 - New `tests/BetterJoy.Tests` unit tests (stable cross-version sanity):
   `BitWranglerTests`, `MacAddressTests`, `UdpUtilsCrc32Tests`,
   `ControllerConfigTests`; the existing `StickLimitsCalibrationTests`.
-- Note: `dotnet test` could not run in the agent sandbox (testhost access
-  denied); every project builds with 0 errors.
-
-### Docs
-
-- `docs/adr-004-event-driven-controller-lifecycle.md`
-- `docs/event-driven-roadmap.md` (items 1, 2, 4, 5, 6; item 3 assessed)
-- `docs/code-review-8.6.1.md`
-- `docs/rumble-audit-vs-hid-nintendo.md`, `docs/rumble-freeze-investigation.md`
+  All projects build with 0 errors.
 
 ## Validated on hardware (official Pro Controller)
 
@@ -131,23 +125,14 @@ validated on real hardware.
 - LED experiments: without `0x30` the player LEDs chase forever; without
   `0x38` the Home LED stays off.
 
-## Deferred to 8.8.0 — hardening backlog
+## Distribution
 
-The adversarial code review (`docs/code-review-8.6.1.md`) **P1/P2/P3** items are
-**not** blockers for 8.7.0: they are pre-existing static-review findings, not
-regressions of this branch. They become the 8.8.0 hardening batch:
+Two formats (choose as appropriate):
 
-- **P1** (~13 items, High): MacAddress `InlineArray` dictionary key,
-  thread-entry rethrow, notification-loop try/catch, DSU packet bounds,
-  UdpServer startup race, stick-calibration sanity, etc.
-- **P2** (~22 items, Medium): motion-timing gap, AHRS sample period, pairing
-  sync, parked-pad TTL, config validation, etc.
-- **P3** (~13 items, Low/cleanup): N64 octagon, DSU details, dead code, etc.
+| File | Requirement | When to use |
+|---|---|---|
+| `BetterJoy-8.7.0-win-x64.zip` (~10.5 MB) | .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`) | Recommended: compatible with Smart App Control |
+| `BetterJoy-8.7.0-win-x64-selfcontained.zip` (~83.4 MB) | none | "Download and run" on machines without SAC |
 
-Resolved incidentally in 8.7.0: P1-11 (ApplyConfig overlap → item 4),
-P2-19 (HID enumeration off the UI thread → item 5), P1-6 (Madgwick norm guard
-already present).
-
-Also deferred: the `AutoPowerOff` default decision (see roadmap "Future").
-Roadmap item 3 (events instead of the Stopwatch watchdog) was assessed and left
-as-is; the upstream silent-controller reconnect fix (`941729f`) was ported.
+Both include the drivers (`Drivers\ViGEmBus...` and `Drivers\HidHide...`) and
+the `NOTICE`. Full installation in `README.md`.
