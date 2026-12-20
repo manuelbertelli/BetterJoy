@@ -16,6 +16,12 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Unshallow ViGEm.NET submodule (bootstrap reads 5667618^)
+        shell: pwsh
+        run: |
+          git -C thirdparty/ViGEm.NET fetch --unshallow
+          if ($LASTEXITCODE -ne 0) { Write-Host 'already unshallow; continuing' }
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
