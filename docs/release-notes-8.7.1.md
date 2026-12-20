@@ -1,7 +1,8 @@
 # Release notes — BetterJoy 8.7.1
 
-Status: draft — code and unit tests complete (49/49); USB↔BT transport validated
-on hardware; rumble/calibration/gyro sign-off and release/tag pending.
+Status: draft — code and unit tests complete (49/49); full hardware gate
+validated (USB↔BT, cold BT, fallback, rumble, gyro/calibration); ready to tag
+v8.7.1 and publish.
 
 This is the pre-release record for 8.7.1. It is not tagged/published until the
 official Pro Controller gate (USB and Bluetooth) is signed off.
@@ -84,7 +85,8 @@ No upstream crash fix was left unassessed.
 - First Bluetooth attach (cold): no `ReadSPI error`: **validated**.
 - USB→BT fallback (issue #8): reconnects cleanly after the stale-handle fail-fast
   fix (`ceef734`) — fast fail → manager re-open → `Ready`: **validated**.
-- Rumble, calibration and gyro: **pending** final sign-off.
+- Rumble (native, no freeze), calibration (sticks centered) and gyro (IMU
+  responds to motion): **validated**.
 
 Do not tag/publish until this gate is signed off; the release artifacts must
 be produced from the committed code.
