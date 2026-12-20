@@ -2,7 +2,10 @@ using System;
 
 namespace BetterJoy.Forms;
 
-/// <summary>Seam over a WinForms timer so the calibration countdown is testable.</summary>
+/// <summary>Seam over a WinForms timer so the calibration countdown is testable.
+/// The <see cref="Tick"/> event's sender is the ICalibrationTimer instance itself
+/// (not the underlying System.Windows.Forms.Timer), so the countdown's identity
+/// check works identically in production and in tests.</summary>
 public interface ICalibrationTimer : IDisposable
 {
     event EventHandler Tick;
@@ -14,10 +17,14 @@ public sealed class WinFormsCalibrationTimer : ICalibrationTimer
 {
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
 
-    public event EventHandler? Tick
+    public event EventHandler? Tick;
+
+    public WinFormsCalibrationTimer()
     {
-        add => _timer.Tick += value;
-        remove => _timer.Tick -= value;
+        // Forward the WinForms tick with THIS wrapper as the sender, so the
+        // countdown's identity check (IsCurrent) sees the wrapper, not the
+        // underlying System.Windows.Forms.Timer.
+        _timer.Tick += (_, e) => Tick?.Invoke(this, e);
     }
 
     public void Start() => _timer.Start();
