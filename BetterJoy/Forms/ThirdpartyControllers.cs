@@ -2,6 +2,8 @@ using BetterJoy.Controller;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace BetterJoy.Forms;
@@ -35,7 +37,7 @@ public partial class _3rdPartyControllers : Form
         group_props.Enabled = false;
 
         GetSavedThirdpartyControllers().ForEach(controller => list_customControllers.Items.Add(controller));
-        RefreshControllerList();
+        Load += async (_, _) => await RefreshControllerListAsync();
     }
 
     public static List<SController> GetSavedThirdpartyControllers()
@@ -101,28 +103,51 @@ public partial class _3rdPartyControllers : Form
         return false;
     }
 
-    private void RefreshControllerList()
+    private bool _refreshing;
+
+    private async Task RefreshControllerListAsync()
     {
-        list_allControllers.Items.Clear();
-        var devices = HIDApi.Manager.EnumerateDevices(0x0, 0x0);
-
-        // Add devices to the list
-        foreach (var device in devices)
+        if (_refreshing)
         {
-            var controller = new SController(
-                device.ManufacturerString,
-                device.ProductString,
-                device.VendorId,
-                device.ProductId,
-                device.SerialNumber,
-                0 // type not set
-            );
+            return;
+        }
 
-            if (!ContainsController(list_customControllers, controller) && !ContainsController(list_allControllers, controller))
+        _refreshing = true;
+
+        try
+        {
+            // hid_enumerate can block for a while: keep it off the UI thread.
+            var devices = await Task.Run(() => HIDApi.Manager.EnumerateDevices(0x0, 0x0).ToList());
+
+            if (IsDisposed)
             {
-                list_allControllers.Items.Add(controller);
-                Console.WriteLine($"Found controller {controller}");
+                return;
             }
+
+            list_allControllers.Items.Clear();
+
+            // Add devices to the list
+            foreach (var device in devices)
+            {
+                var controller = new SController(
+                    device.ManufacturerString,
+                    device.ProductString,
+                    device.VendorId,
+                    device.ProductId,
+                    device.SerialNumber,
+                    0 // type not set
+                );
+
+                if (!ContainsController(list_customControllers, controller) && !ContainsController(list_allControllers, controller))
+                {
+                    list_allControllers.Items.Add(controller);
+                    Console.WriteLine($"Found controller {controller}");
+                }
+            }
+        }
+        finally
+        {
+            _refreshing = false;
         }
     }
 
@@ -171,9 +196,9 @@ public partial class _3rdPartyControllers : Form
         btn_apply_Click(sender, e);
     }
 
-    private void btn_refresh_Click(object sender, EventArgs e)
+    private async void btn_refresh_Click(object sender, EventArgs e)
     {
-        RefreshControllerList();
+        await RefreshControllerListAsync();
     }
 
     private void list_allControllers_SelectedValueChanged(object sender, EventArgs e)
