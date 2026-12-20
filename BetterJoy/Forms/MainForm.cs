@@ -33,8 +33,7 @@ public partial class MainForm : Form
     public readonly List<KeyValuePair<string, short[]>> CalibrationMotionData = [];
     public readonly List<KeyValuePair<string, ushort[]>> CaliSticksData = [];
 
-    private int _count;
-    private Timer? _countDown;
+    private CalibrationCountdown? _countdown;
 
     private ControllerAction _currentAction = ControllerAction.None;
     private bool _selectController = false;
@@ -756,23 +755,16 @@ public partial class MainForm : Form
         SetCalibrateButtonText();
         btn_calibrate.Enabled = false;
 
-        _countDown = new Timer();
-        _count = 4;
-        _countDown.Interval = 1000;
-        _countDown.Tag = controller;
-
         if (controller.MotionSupported())
         {
-            _countDown.Tick += CountDownMotion;
-            CountDownMotion(null, null);
+            CountDownMotion(controller);
         }
         else
         {
-            _countDown.Tick += CountDownSticksCenter;
-            CountDownSticksCenter(null, null);
+            // No motion support: enter at the sticks-center countdown (4 s — the
+            // pre-8.8 non-motion path used a 4 s countdown here).
+            CountDownSticksCenter(controller, seconds: 4);
         }
-
-        _countDown.Start();
     }
 
     private void btn_reassign_open_Click(object sender, EventArgs e)
@@ -787,317 +779,223 @@ public partial class MainForm : Form
         throw new NotImplementedException();
     }
 
-    private void CountDownMotion(object? sender, EventArgs? e)
+    private void CountDownMotion(Joycon controller) =>
+        StartCountdown(controller, 4, "Please keep the controller flat.", BeginMotionCollection);
+
+    private void CountDownSticksCenter(Joycon controller, int seconds = 5) =>
+        StartCountdown(controller, seconds, "Please keep the sticks at the center position.", BeginSticksCenterCollection);
+
+    private void CountDownSticksMinMax(Joycon controller) =>
+        StartCountdown(controller, 5, "Please move the sticks in a circle when the calibration starts.", BeginSticksMinMaxCollection);
+
+    private void StartCountdown(Joycon controller, int seconds, string instruction, Action<Joycon> onComplete)
     {
-        if (_countDown?.Tag is not Joycon controller)
+        var countdown = new CalibrationCountdown(new WinFormsCalibrationTimer(), seconds);
+        countdown.Ticked += (_, _) =>
         {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            console.Text = $"Calibrating motion...{Environment.NewLine}";
-            _countDown.Stop();
-
-            controller.StartMotionCalibration();
-            _count = 3;
-            _countDown = new Timer();
-            _countDown.Tick += CalcMotionData;
-            _countDown.Interval = 1000;
-            _countDown.Tag = controller;
-            _countDown.Start();
-        }
-        else
-        {
-            console.Text = $"Please keep the controller flat.{Environment.NewLine}";
-            console.Text += $"Calibration will start in {_count} seconds.{Environment.NewLine}";
-            _count--;
-        }
-    }
-
-    private void CalcMotionData(object? sender, EventArgs e)
-    {
-        if (_countDown?.Tag is not Joycon controller)
-        {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            _countDown.Stop();
-            controller.StopMotionCalibration();
-
-            if (controller.CalibrationMotionDatas.Count == 0)
+            if (!IsCalibrating(controller))
             {
-                _logger?.Log("No motion data received, proceed to stick calibration anyway. Is the controller working ?", LogLevel.Warning);
-            }
-            else
-            {
-                var motionData = GetOrInitCalibrationMotionData(controller.SerialOrMac);
-
-                var rnd = new Random();
-
-                var xG = new List<int>();
-                var yG = new List<int>();
-                var zG = new List<int>();
-                var xA = new List<int>();
-                var yA = new List<int>();
-                var zA = new List<int>();
-
-                foreach (var calibrationData in controller.CalibrationMotionDatas)
-                {
-                    xG.Add(calibrationData.Gyroscope.X);
-                    yG.Add(calibrationData.Gyroscope.Y);
-                    zG.Add(calibrationData.Gyroscope.Z);
-                    xA.Add(calibrationData.Accelerometer.X);
-                    yA.Add(calibrationData.Accelerometer.Y);
-                    zA.Add(calibrationData.Accelerometer.Z);
-                }
-
-                motionData[0] = (short)QuickselectMedian(xG, rnd.Next);
-                motionData[1] = (short)QuickselectMedian(yG, rnd.Next);
-                motionData[2] = (short)QuickselectMedian(zG, rnd.Next);
-                motionData[3] = (short)QuickselectMedian(xA, rnd.Next);
-                motionData[4] = (short)QuickselectMedian(yA, rnd.Next);
-                motionData[5] = (short)QuickselectMedian(zA, rnd.Next);
-
-                console.Text += $"Motion calibration completed!!!{Environment.NewLine}";
-
-                Settings.SaveCalibrationMotionData(CalibrationMotionData);
-                controller.GetActiveMotionData();
-            }
-
-            ClearCalibrateDatas(controller);
-
-            _countDown = new Timer();
-            _count = 5;
-            _countDown.Tick += CountDownSticksCenter;
-            _countDown.Interval = 1000;
-            _countDown.Tag = controller;
-            CountDownSticksCenter(null, null);
-            _countDown.Start();
-        }
-        else
-        {
-            _count--;
-        }
-    }
-
-    private void CountDownSticksCenter(object? sender, EventArgs? e)
-    {
-        if (_countDown?.Tag is not Joycon controller)
-        {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            _countDown.Stop();
-            controller.StartSticksCalibration();
-
-            console.Text = $"Calibrating Sticks center position...{Environment.NewLine}";
-
-            _count = 3;
-            _countDown = new Timer();
-            _countDown.Tick += CalcSticksCenterData;
-            _countDown.Interval = 1000;
-            _countDown.Tag = controller;
-            _countDown.Start();
-        }
-        else
-        {
-            console.Text = $"Please keep the sticks at the center position.{Environment.NewLine}";
-            console.Text += $"Calibration will start in {_count} seconds.{Environment.NewLine}";
-            _count--;
-        }
-    }
-
-    private void CalcSticksCenterData(object? sender, EventArgs e)
-    {
-        if (_countDown?.Tag is not Joycon controller)
-        {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            _countDown.Stop();
-            controller.StopSticksCalibration();
-
-            if (controller.CalibrationStickDatas.Count == 0)
-            {
-                _logger?.Log("No stick positions received, calibration canceled. Is the controller working ?", LogLevel.Warning);
-                CancelCalibrate(controller);
                 return;
             }
+            console.Text = instruction + Environment.NewLine;
+            console.Text += $"Calibration will start in {countdown.Remaining} seconds.{Environment.NewLine}";
+        };
+        countdown.Completed += (_, _) =>
+        {
+            if (!IsCalibrating(controller))
+            {
+                return;
+            }
+            onComplete(controller);
+        };
+        _countdown = countdown;
+        countdown.Pulse();
+        countdown.Start();
+    }
 
-            var stickData = GetOrInitCaliSticksData(controller.SerialOrMac);
-            var leftStickData = stickData.AsSpan(0, 6);
-            var rightStickData = stickData.AsSpan(6, 6);
+    private void StartCollect(Joycon controller, int seconds, Action<Joycon> onComplete)
+    {
+        var countdown = new CalibrationCountdown(new WinFormsCalibrationTimer(), seconds);
+        countdown.Completed += (_, _) =>
+        {
+            if (!IsCalibrating(controller))
+            {
+                return;
+            }
+            onComplete(controller);
+        };
+        _countdown = countdown;
+        countdown.Start();
+    }
+
+    private bool IsCalibrating(Joycon controller)
+    {
+        if (controller.State == Joycon.Status.MotionDataOk)
+        {
+            return true;
+        }
+        CancelCalibrate(controller, true);
+        return false;
+    }
+
+    private void BeginMotionCollection(Joycon controller)
+    {
+        console.Text = $"Calibrating motion...{Environment.NewLine}";
+        controller.StartMotionCalibration();
+        StartCollect(controller, 3, CalcMotionData);
+    }
+
+    private void CalcMotionData(Joycon controller)
+    {
+        controller.StopMotionCalibration();
+
+        if (controller.CalibrationMotionDatas.Count == 0)
+        {
+            _logger?.Log("No motion data received, proceed to stick calibration anyway. Is the controller working ?", LogLevel.Warning);
+        }
+        else
+        {
+            var motionData = GetOrInitCalibrationMotionData(controller.SerialOrMac);
 
             var rnd = new Random();
 
-            var xS1 = new List<int>();
-            var yS1 = new List<int>();
-            var xS2 = new List<int>();
-            var yS2 = new List<int>();
+            var xG = new List<int>();
+            var yG = new List<int>();
+            var zG = new List<int>();
+            var xA = new List<int>();
+            var yA = new List<int>();
+            var zA = new List<int>();
 
-            foreach (var calibrationData in controller.CalibrationStickDatas)
+            foreach (var calibrationData in controller.CalibrationMotionDatas)
             {
-                xS1.Add(calibrationData.Stick1.X);
-                yS1.Add(calibrationData.Stick1.Y);
-                xS2.Add(calibrationData.Stick2.X);
-                yS2.Add(calibrationData.Stick2.Y);
+                xG.Add(calibrationData.Gyroscope.X);
+                yG.Add(calibrationData.Gyroscope.Y);
+                zG.Add(calibrationData.Gyroscope.Z);
+                xA.Add(calibrationData.Accelerometer.X);
+                yA.Add(calibrationData.Accelerometer.Y);
+                zA.Add(calibrationData.Accelerometer.Z);
             }
 
-            leftStickData[2] = (ushort)Math.Round(QuickselectMedian(xS1, rnd.Next));
-            leftStickData[3] = (ushort)Math.Round(QuickselectMedian(yS1, rnd.Next));
+            motionData[0] = (short)QuickselectMedian(xG, rnd.Next);
+            motionData[1] = (short)QuickselectMedian(yG, rnd.Next);
+            motionData[2] = (short)QuickselectMedian(zG, rnd.Next);
+            motionData[3] = (short)QuickselectMedian(xA, rnd.Next);
+            motionData[4] = (short)QuickselectMedian(yA, rnd.Next);
+            motionData[5] = (short)QuickselectMedian(zA, rnd.Next);
 
-            rightStickData[2] = (ushort)Math.Round(QuickselectMedian(xS2, rnd.Next));
-            rightStickData[3] = (ushort)Math.Round(QuickselectMedian(yS2, rnd.Next));
+            console.Text += $"Motion calibration completed!!!{Environment.NewLine}";
 
-            ClearCalibrateDatas(controller);
-
-            console.Text += $"Sticks center position calibration completed!!!{Environment.NewLine}";
-
-            _count = 5;
-            _countDown = new Timer();
-            _countDown.Tick += CountDownSticksMinMax;
-            _countDown.Interval = 1000;
-            _countDown.Tag = controller;
-            CountDownSticksMinMax(null, null);
-            _countDown.Start();
+            Settings.SaveCalibrationMotionData(CalibrationMotionData);
+            controller.GetActiveMotionData();
         }
-        else
-        {
-            _count--;
-        }
+
+        ClearCalibrateDatas(controller);
+        CountDownSticksCenter(controller);
     }
 
-    private void CountDownSticksMinMax(object? sender, EventArgs? e)
+    private void BeginSticksCenterCollection(Joycon controller)
     {
-        if (_countDown?.Tag is not Joycon controller)
-        {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            _countDown.Stop();
-            controller.StartSticksCalibration();
-
-            console.Text = $"Calibrating Sticks min and max position...{Environment.NewLine}";
-
-            _count = 5;
-            _countDown = new Timer();
-            _countDown.Tick += CalcSticksMinMaxData;
-            _countDown.Interval = 1000;
-            _countDown.Tag = controller;
-            _countDown.Start();
-        }
-        else
-        {
-            console.Text = $"Please move the sticks in a circle when the calibration starts.{Environment.NewLine}";
-            console.Text += $"Calibration will start in {_count} seconds.{Environment.NewLine}";
-            _count--;
-        }
+        console.Text = $"Calibrating Sticks center position...{Environment.NewLine}";
+        controller.StartSticksCalibration();
+        StartCollect(controller, 3, CalcSticksCenterData);
     }
 
-    private void CalcSticksMinMaxData(object? sender, EventArgs e)
+    private void CalcSticksCenterData(Joycon controller)
     {
-        if (_countDown?.Tag is not Joycon controller)
+        controller.StopSticksCalibration();
+
+        if (controller.CalibrationStickDatas.Count == 0)
         {
-            return;
-        }
-
-        if (controller.State != Joycon.Status.MotionDataOk)
-        {
-            CancelCalibrate(controller, true);
-            return;
-        }
-
-        if (_count == 0)
-        {
-            _countDown.Stop();
-            controller.StopSticksCalibration();
-
-            if (controller.CalibrationStickDatas.Count == 0)
-            {
-                _logger?.Log("No stick positions received, calibration canceled. Is the controller working ?", LogLevel.Warning);
-                CancelCalibrate(controller);
-                return;
-            }
-
-            var stickData = GetOrInitCaliSticksData(controller.SerialOrMac);
-            var leftStickData = stickData.AsSpan(0, 6);
-            var rightStickData = stickData.AsSpan(6, 6);
-
-            var xS1 = new List<ushort>();
-            var yS1 = new List<ushort>();
-            var xS2 = new List<ushort>();
-            var yS2 = new List<ushort>();
-
-            foreach (var calibrationData in controller.CalibrationStickDatas)
-            {
-                xS1.Add(calibrationData.Stick1.X);
-                yS1.Add(calibrationData.Stick1.Y);
-                xS2.Add(calibrationData.Stick2.X);
-                yS2.Add(calibrationData.Stick2.Y);
-            }
-
-            leftStickData[0] = (ushort)Math.Abs(xS1.Max() - leftStickData[2]);
-            leftStickData[1] = (ushort)Math.Abs(yS1.Max() - leftStickData[3]);
-            leftStickData[4] = (ushort)Math.Abs(leftStickData[2] - xS1.Min());
-            leftStickData[5] = (ushort)Math.Abs(leftStickData[3] - yS1.Min());
-
-            rightStickData[0] = (ushort)Math.Abs(xS2.Max() - rightStickData[2]);
-            rightStickData[1] = (ushort)Math.Abs(yS2.Max() - rightStickData[3]);
-            rightStickData[4] = (ushort)Math.Abs(rightStickData[2] - xS2.Min());
-            rightStickData[5] = (ushort)Math.Abs(rightStickData[3] - yS2.Min());
-
-            ClearCalibrateDatas(controller);
-
-            console.Text += $"Sticks min and max position calibration completed!!!{Environment.NewLine}";
-
-            Settings.SaveCaliSticksData(CaliSticksData);
-            controller.GetActiveSticksData();
-
+            _logger?.Log("No stick positions received, calibration canceled. Is the controller working ?", LogLevel.Warning);
             CancelCalibrate(controller);
+            return;
         }
-        else
+
+        var stickData = GetOrInitCaliSticksData(controller.SerialOrMac);
+        var leftStickData = stickData.AsSpan(0, 6);
+        var rightStickData = stickData.AsSpan(6, 6);
+
+        var rnd = new Random();
+
+        var xS1 = new List<int>();
+        var yS1 = new List<int>();
+        var xS2 = new List<int>();
+        var yS2 = new List<int>();
+
+        foreach (var calibrationData in controller.CalibrationStickDatas)
         {
-            _count--;
+            xS1.Add(calibrationData.Stick1.X);
+            yS1.Add(calibrationData.Stick1.Y);
+            xS2.Add(calibrationData.Stick2.X);
+            yS2.Add(calibrationData.Stick2.Y);
         }
+
+        leftStickData[2] = (ushort)Math.Round(QuickselectMedian(xS1, rnd.Next));
+        leftStickData[3] = (ushort)Math.Round(QuickselectMedian(yS1, rnd.Next));
+
+        rightStickData[2] = (ushort)Math.Round(QuickselectMedian(xS2, rnd.Next));
+        rightStickData[3] = (ushort)Math.Round(QuickselectMedian(yS2, rnd.Next));
+
+        ClearCalibrateDatas(controller);
+
+        console.Text += $"Sticks center position calibration completed!!!{Environment.NewLine}";
+
+        CountDownSticksMinMax(controller);
+    }
+
+    private void BeginSticksMinMaxCollection(Joycon controller)
+    {
+        console.Text = $"Calibrating Sticks min and max position...{Environment.NewLine}";
+        controller.StartSticksCalibration();
+        StartCollect(controller, 5, CalcSticksMinMaxData);
+    }
+
+    private void CalcSticksMinMaxData(Joycon controller)
+    {
+        controller.StopSticksCalibration();
+
+        if (controller.CalibrationStickDatas.Count == 0)
+        {
+            _logger?.Log("No stick positions received, calibration canceled. Is the controller working ?", LogLevel.Warning);
+            CancelCalibrate(controller);
+            return;
+        }
+
+        var stickData = GetOrInitCaliSticksData(controller.SerialOrMac);
+        var leftStickData = stickData.AsSpan(0, 6);
+        var rightStickData = stickData.AsSpan(6, 6);
+
+        var xS1 = new List<ushort>();
+        var yS1 = new List<ushort>();
+        var xS2 = new List<ushort>();
+        var yS2 = new List<ushort>();
+
+        foreach (var calibrationData in controller.CalibrationStickDatas)
+        {
+            xS1.Add(calibrationData.Stick1.X);
+            yS1.Add(calibrationData.Stick1.Y);
+            xS2.Add(calibrationData.Stick2.X);
+            yS2.Add(calibrationData.Stick2.Y);
+        }
+
+        leftStickData[0] = (ushort)Math.Abs(xS1.Max() - leftStickData[2]);
+        leftStickData[1] = (ushort)Math.Abs(yS1.Max() - leftStickData[3]);
+        leftStickData[4] = (ushort)Math.Abs(leftStickData[2] - xS1.Min());
+        leftStickData[5] = (ushort)Math.Abs(leftStickData[3] - yS1.Min());
+
+        rightStickData[0] = (ushort)Math.Abs(xS2.Max() - rightStickData[2]);
+        rightStickData[1] = (ushort)Math.Abs(yS2.Max() - rightStickData[3]);
+        rightStickData[4] = (ushort)Math.Abs(rightStickData[2] - xS2.Min());
+        rightStickData[5] = (ushort)Math.Abs(rightStickData[3] - yS2.Min());
+
+        ClearCalibrateDatas(controller);
+
+        console.Text += $"Sticks min and max position calibration completed!!!{Environment.NewLine}";
+
+        Settings.SaveCaliSticksData(CaliSticksData);
+        controller.GetActiveSticksData();
+
+        CancelCalibrate(controller);
     }
 
     private static void ClearCalibrateDatas(Joycon controller)
@@ -1112,6 +1010,10 @@ public partial class MainForm : Form
         {
             _logger?.Log("Controller disconnected, calibration canceled.");
         }
+
+        // Dispose the countdown so no stale tick can drive a later step.
+        _countdown?.Cancel();
+        _countdown = null;
 
         SetCalibrate(false);
         btn_calibrate.Enabled = true;
