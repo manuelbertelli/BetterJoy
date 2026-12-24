@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta
+      name="description"
+      content="BetterJoy documentation: install, configure, and troubleshoot the Nintendo Switch controller mapper for Windows."
+    >
+    <title>BetterJoy Documentation</title>
+
+    <!-- Docsify core theme + Vue add-on -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/themes/core.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/themes/addons/vue.min.css">
+
+    <style>
+      .markdown-section .mermaid {
+        overflow-x: auto;
+        text-align: center;
+      }
+
+      .markdown-section .mermaid svg {
+        max-width: 100%;
+      }
+    </style>
+  </head>
+  <body class="loading">
+    <div id="app"></div>
+
+    <script>
+      window.$docsify = {
+        name: 'BetterJoy',
+        repo: 'https://github.com/manuelbertelli/BetterJoy',
+        loadSidebar: true,
+        subMaxLevel: 2,
+        coverpage: true,
+        onlyCover: true,
+        auto2top: true,
+        search: {
+          paths: 'auto',
+          placeholder: 'Search documentation',
+          noData: 'No results found.',
+          depth: 2,
+          namespace: 'betterjoy-docs'
+        },
+        plugins: [
+          function (hook) {
+            hook.doneEach(function () {
+              if (typeof window.__renderMermaid === 'function') {
+                window.__renderMermaid();
+              }
+            });
+          }
+        ]
+      };
+
+      // Docsify renders ```mermaid fences as code blocks. After each page is
+      // rendered, turn those blocks into Mermaid containers and render them.
+      window.__renderMermaid = function () {
+        if (!window.mermaid) return;
+
+        var blocks = document.querySelectorAll(
+          '.markdown-section pre > code.language-mermaid, ' +
+          '.markdown-section pre > code.lang-mermaid, ' +
+          '.markdown-section pre[data-lang="mermaid"] > code'
+        );
+
+        blocks.forEach(function (code) {
+          var wrapper = document.createElement('div');
+          wrapper.className = 'mermaid';
+          wrapper.textContent = code.textContent;
+
+          var pre = code.closest('pre');
+          if (pre) pre.replaceWith(wrapper);
+        });
+
+        var nodes = document.querySelectorAll(
+          '.markdown-section .mermaid:not([data-processed="true"])'
+        );
+
+        if (nodes.length) {
+          window.mermaid.run({ nodes: nodes }).catch(function (error) {
+            console.error('Mermaid render failed', error);
+          });
+        }
+      };
+    </script>
+
+    <!-- Docsify + full-text search plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/docsify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/plugins/search.min.js"></script>
+
+    <!-- Mermaid for ```mermaid fenced blocks -->
+    <script type="module">
+      import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs';
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'neutral',
+        securityLevel: 'strict'
+      });
+
+      window.mermaid = mermaid;
+      if (typeof window.__renderMermaid === 'function') {
+        window.__renderMermaid();
+      }
+    </script>
+  </body>
+</html>
