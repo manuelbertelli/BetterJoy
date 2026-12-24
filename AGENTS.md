@@ -14,6 +14,16 @@ Standing rules for any agent in this repo. Follow them proactively.
   exact GitHub action and wait for a clear "yes"; never act on implied consent.
   Local edits and commits in this working tree are free.
 
+## Pull requests
+- Every change enters `develop` and `master` through a pull request; no direct
+  pushes to those branches.
+- Keep each PR small and single-purpose, with no unrelated working-tree changes.
+- The PR description states what changed, why, and the validation evidence
+  (test, log or hardware), including anything not validated.
+- Treat the PR as a review checkpoint: review the final diff and the required
+  checks before merging. Opening a PR does not authorize merging it.
+- Delete the branch after merge.
+
 ## Before any release, push or tag
 1. Sync with upstream and integrate its moves before publishing.
 2. Build and tests green.
