@@ -95,8 +95,11 @@ ControllerReportDecoderTests.DecodeButtons.StandardFullReport
 ## Open questions (review 2026-12-26)
 
 This document is still a draft. Before it is accepted, resolve these points.
+Tracked in the epic [#31](https://github.com/manuelbertelli/BetterJoy/issues/31).
+The repo-wide test naming convention is tracked separately in
+[#30](https://github.com/manuelbertelli/BetterJoy/issues/30).
 
-### Boundaries and concurrency
+### Boundaries and concurrency — [#25](https://github.com/manuelbertelli/BetterJoy/issues/25)
 - [ ] Who owns `ControllerTransport.Lock` after `Joycon` is split? Which target
       types hold the lock, and how do `CommunicationLoop`, `ControllerAttacher`,
       `CalibrationService` and `MotionProcessor` share device access?
@@ -104,7 +107,7 @@ This document is still a draft. Before it is accepted, resolve these points.
       receive/send boundary and the ACK-vs-steady-state write rule documented in
       `docs/architecture/runtime-and-concurrency.md`.
 
-### Public API and packaging
+### Public API and packaging — [#24](https://github.com/manuelbertelli/BetterJoy/issues/24)
 - [ ] Decide the public namespace, package id and the public/internal split for
       `joycon-core`.
 - [ ] Decide monorepo vs a separate repository, and how BetterJoy references the
@@ -113,27 +116,27 @@ This document is still a draft. Before it is accepted, resolve these points.
 - [ ] Define the semver / breaking-change policy and how protocol changes
       propagate across the two repos.
 
-### Sequencing and acceptance
+### Sequencing and acceptance — [#25](https://github.com/manuelbertelli/BetterJoy/issues/25)
 - [ ] Turn the three "out of scope" steps into concrete slices with a dependency
       order and a Definition of Done per slice.
 - [ ] List the characterization tests that must stay green and the new tests each
       slice must add.
 
-### Recorder and golden set
+### Recorder and golden set — [#26](https://github.com/manuelbertelli/BetterJoy/issues/26)
 - [ ] Design the `IControllerDevice` recorder and the replay harness: where they
       live, fixture format, live vs synthetic capture, and fixture provenance.
 
-### Clean-room and licensing
+### Clean-room and licensing — [#28](https://github.com/manuelbertelli/BetterJoy/issues/28)
 - [ ] Fix the exact reference set (dekuNukem, SwitchBrew, ...) and the process
       that proves clean-room reimplementation (commit trail, attribution, fixture
       provenance).
 
-### Lifecycle state cleanups
+### Lifecycle state cleanups — [#29](https://github.com/manuelbertelli/BetterJoy/issues/29)
 - [ ] Decide the `MotionDataOk` -> `Streaming` rename.
 - [ ] Decide the `IsDeviceError` semantics (does `Dropped` count as an error?).
 - [ ] Decide the `Attached` vs `Streaming` split (today it only gates rumble).
 
-### Re-baseline
+### Re-baseline — [#25](https://github.com/manuelbertelli/BetterJoy/issues/25)
 - [ ] Re-measure the `Joycon` line count and re-verify the decomposition table's
       line ranges after the 8.10.0 Home LED work before relying on them.
 
