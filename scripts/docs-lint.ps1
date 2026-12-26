@@ -1,11 +1,11 @@
-# Docs lint: every docs/*.md must carry a Status line
+# Docs lint: every docs/**/*.md must carry a Status line
 # (draft | accepted | implemented | superseded).
 # Exit 1 if any doc is missing it. Usage: pwsh -File scripts/docs-lint.ps1
 
 $ErrorActionPreference = 'Stop'
 
 $docsDir = Join-Path $PSScriptRoot '..\docs'
-$docs = Get-ChildItem -Path $docsDir -Filter *.md
+$docs = Get-ChildItem -Path $docsDir -Filter *.md -Recurse
 
 $missing = @()
 foreach ($doc in $docs) {
