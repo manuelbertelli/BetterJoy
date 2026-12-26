@@ -11,6 +11,7 @@
 
 - Developer documentation
   - [All documents](README.md#documentation)
+  - [Runtime & concurrency](docs/architecture/runtime-and-concurrency.md)
   - [HID access models](docs/hid-access-models.md)
   - [Controller lifecycle (ADR-004)](docs/adr-004-event-driven-controller-lifecycle.md)
   - [Hexagonal HID boundary (ADR-005)](docs/adr-005-hexagonal-hid-boundary.md)
