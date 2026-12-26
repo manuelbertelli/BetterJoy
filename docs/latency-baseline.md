@@ -11,6 +11,23 @@ closed). Debug log: `BetterJoy.dll.config` with `DebugType=All`.
 Instrumentation: timestamp at the start of `ProcessInputReport` (after HID read)
 to the end of `UpdateInput` (after submission to ViGEmBus), aggregated every 5s.
 
+The measured interval is only the app's own work, not the controller's report
+rate or the driver/game time outside BetterJoy:
+
+```mermaid
+flowchart LR
+    C[Controller] -->|"report every ~15 ms (BT) / 8-16 ms (USB)"| R[HID read]
+    subgraph App["App-measured: t0 -> t1"]
+        M["ProcessInputReport (t0)"]
+        D["decode -> map -> state diff"]
+        U["UpdateInput / submit (t1)"]
+    end
+    R --> M
+    M --> D
+    D --> U
+    U --> V["ViGEmBus -> game"]
+```
+
 | Metric | Measured value |
 |---|---|
 | Average | **0,01–0,02 ms** |

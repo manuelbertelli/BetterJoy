@@ -49,6 +49,44 @@ floods; see `docs/rumble-freeze-investigation.md`).
 6. A subcommand (LED, home, etc.) **piggybacks** the current rumble data in its
    rumble field (`joycon_send_subcmd` copies `rumble_data[queue_tail]`).
 
+## Before / after (why this fixes it)
+
+The measured symptom is temporal: input reports stop arriving on time only while
+the controller is flooded with `0x48` subcommands and their ACKs.
+
+**Before (subcommand per update):**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant G as Game / ViGEm
+    participant TX as SendCommands thread
+    participant RX as ReceiveReports thread
+    participant C as Controller
+
+    G->>TX: feedback tick (~160/s)
+    TX->>C: 0x01 subcommand 0x48 (~80/s, 10 ms gate)
+    C-->>RX: ACK 0x21 (discarded)
+    Note over C, RX: input reports are delayed while this subcommand/ACK flood runs
+```
+
+**After (P0 + P1):**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant G as Game / ViGEm
+    participant FB as Feedback callback
+    participant TX as SendCommands thread
+    participant RX as ReceiveReports thread
+    participant C as Controller
+
+    G->>FB: feedback tick
+    FB->>TX: keep-latest enqueue + RumbleSignal.Release
+    TX->>C: rumble-only 0x10 (<=20/s, no ACK)
+    Note over C, RX: no subcommand reply; input reports keep flowing
+```
+
 ## Ranked opportunities (impact / effort / risk)
 
 ### P0 — Rumble updates via `0x10` rumble-only, not the `0x48` subcommand
