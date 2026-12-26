@@ -108,8 +108,7 @@ sequenceDiagram
     S->>BT: reopen + activate (re-enumerates)
     BT->>PAD: input reports
 
-    Note over MGR, PAD: same ControllerSession, same PadId, same virtual pad
-    throughout - no phantom second player slot.
+    Note over MGR, PAD: same ControllerSession, same PadId, same virtual pad throughout - no phantom second player slot.
 ```
 
 ## Consequences
