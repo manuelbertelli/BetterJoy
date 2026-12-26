@@ -8,6 +8,28 @@ Raw Input opens HID input collections in exclusive mode by default, and a
 `CreateFile` without share flags prevents other processes from opening the same
 device.
 
+```mermaid
+flowchart LR
+    subgraph A["Model A — strict exclusive"]
+        M1["Mapper"] --> C1["Controller"]
+        O1["Other process"] -.->|"access denied"| C1
+    end
+
+    subgraph B["Model B — fully shared"]
+        M2["Mapper"] --> C2["Controller"]
+        G2["Game"] --> C2
+        M2 --> V2["Virtual pad"]
+        G2 --> V2
+    end
+
+    subgraph C["Model C — shared handle + hidden visibility"]
+        M3["Mapper"] -->|"shared open"| C3["Controller"]
+        C3 --> Hid["HidHide hides raw device from others"]
+        M3 --> V3["Virtual pad"]
+        G3["Game"] --> V3
+    end
+```
+
 ## Model A — Strict exclusive (handle without share)
 
 A single process "owns" the device; all others receive

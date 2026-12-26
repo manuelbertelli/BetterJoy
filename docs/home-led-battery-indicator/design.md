@@ -202,6 +202,15 @@ Blink slow base = `0xF` (~187.5 ms, 8/2 ticks), fast base = `0x8` (~100 ms,
 2/2 ticks); Breathe uses the same base `0x8` (~100 ms). The full Breathe frame
 list is the table above.
 
+Schematic (not to scale):
+
+```
+Steady    ████████████████████████████████
+BlinkSlow ████████████____████████████____  (~1.5 s on / ~375 ms off)
+BlinkFast ████__████__████__████__████      (~200 ms on / ~200 ms off)
+Breathe   ▁▂▄▆█▆▄▂▁▁▂▄▆█▆▄▂▁                (~4.1 s cycle)
+```
+
 ### Hexagonal layering
 
 | Layer | Piece | Namespace | Depends on |
@@ -223,8 +232,11 @@ The split keeps tuning (how a pattern looks/timing) apart from the wire layout
 
 - **Input/receive thread** parses reports → `GetBatteryInfos` →
   `BatteryChanged()` / `ChargingChanged()` (the detection).
-- **Send thread** (`SendCommands`) is the only writer of subcommands; it waits on
-  a semaphore (≤50 ms idle tick) and recomputes/applies the LED state on wake.
+- **Send thread** (`SendCommands`) writes the Home LED subcommand (`0x38`) and
+  the rumble-only report (`0x10`) on the steady-state path; it waits on a
+  semaphore (≤50 ms idle tick) and recomputes/applies the LED state on wake.
+  (ACK-waiting subcommands are written by the receive thread under the same
+  `_transport.Lock`.)
 - `BatteryChanged()`/`ChargingChanged()` release the wake signal; the semaphore
   release/acquire is the memory barrier so the send thread sees the new values.
   `ApplyConfig()` also releases it when one of the three LED config fields changed.
@@ -241,6 +253,27 @@ The split keeps tuning (how a pattern looks/timing) apart from the wire layout
 Sequence (Low while idle): receive thread sets `Battery=Low` → releases signal →
 send thread wakes → `Compute → BlinkSlow` → differs from last → one `0x38` write
 → store state.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant RX as Receive thread
+    participant TX as Send thread
+    participant LK as _transport.Lock
+    participant C as Controller
+
+    RX->>RX: parse report -> detect battery/charging
+    RX-->>TX: BatteryChanged / ChargingChanged -> _rumbleSignal.Release
+    Note over TX: first iteration waits on _batteryReported (<= 1 s)
+    TX->>TX: HomeLightIndicator.Compute(settings, battery, charging)
+    alt pattern changed
+        TX->>LK: acquire
+        TX->>C: SetHomeLight (0x38)
+        TX->>LK: release
+    else unchanged
+        Note over TX: no write (controller keeps looping current pattern)
+    end
+```
 
 ### Config design
 
