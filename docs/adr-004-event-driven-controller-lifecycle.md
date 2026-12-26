@@ -78,6 +78,40 @@ session; when no transport is active it is neutralized, never unplugged.
 Switching the active transport stops the old transport's threads and starts the
 new one; it never recreates the virtual pad or the `Controller`.
 
+## Transport-switch flow (same session, same pad)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant HID as HID hotplug events
+    participant MGR as JoyconManager
+    participant S as ControllerSession
+    participant BT as BT transport
+    participant USB as USB transport
+    participant PAD as Virtual pad
+
+    HID->>MGR: TransportArrived(BT, MAC)
+    MGR->>S: create session (MAC, PadId, pad)
+    S->>PAD: plug once
+    S->>BT: activate
+    BT->>PAD: input reports
+
+    HID->>MGR: TransportArrived(USB, same MAC)
+    MGR->>S: USB beats BT -> switch active
+    S->>BT: stop (do not power off)
+    S->>USB: activate
+    USB->>PAD: input reports
+
+    HID->>MGR: TransportLeft(USB)
+    MGR->>S: fall back to best remaining transport
+    S->>USB: stop
+    S->>BT: reopen + activate (re-enumerates)
+    BT->>PAD: input reports
+
+    Note over MGR, PAD: same ControllerSession, same PadId, same virtual pad
+    throughout - no phantom second player slot.
+```
+
 ## Consequences
 
 **Removed** (state bookkeeping no longer needed):
