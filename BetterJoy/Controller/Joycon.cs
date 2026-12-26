@@ -2,7 +2,6 @@ using BetterJoy.Collections;
 using BetterJoy.Config;
 using BetterJoy.Controller.Mapping;
 using BetterJoy.Exceptions;
-using BetterJoy.Forms;
 using BetterJoy.Hardware;
 using BetterJoy.Hardware.Calibration;
 using BetterJoy.Hardware.Data;
@@ -22,51 +21,12 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Windows.Forms;
 using WindowsInput.Events;
 
 namespace BetterJoy.Controller;
 
 public class Joycon
 {
-    public enum Button
-    {
-        DpadDown = 0,
-        DpadRight = 1,
-        DpadLeft = 2,
-        DpadUp = 3,
-        SL = 4,
-        SR = 5,
-        Minus = 6,
-        Home = 7,
-        Plus = 8,
-        Capture = 9,
-        Stick = 10,
-        Shoulder1 = 11,
-        Shoulder2 = 12,
-
-        // For pro controller
-        B = 13,
-        A = 14,
-        Y = 15,
-        X = 16,
-        Stick2 = 17,
-        Shoulder21 = 18,
-        Shoulder22 = 19
-    }
-
-    public enum ControllerType : byte
-    {
-        Pro = 0x01,
-        JoyconLeft = 0x02,
-        JoyconRight = 0x03,
-        SNES = 0x04,
-        N64 = 0x05,
-        NES = 0x06,
-        FamicomI = 0x07,
-        FamicomII = 0x08,
-    }
-
     public enum DebugType
     {
         None,
@@ -77,16 +37,6 @@ public class Joycon
         Rumble,
         Shake,
         Dev
-    }
-
-    public enum Status : uint
-    {
-        NotAttached,
-        AttachError,
-        Errored,
-        Dropped,
-        Attached,
-        MotionDataOk
     }
 
     public enum Orientation
@@ -113,10 +63,7 @@ public class Joycon
         Disconnected
     }
 
-    private const int DeviceErroredCode = -100; // custom error
-
     private const int ReportLength = 49;
-    private const int ResponseTimeoutMs = 1000;
     private const int FirstReportTimeoutMs = 8000;
 
     private readonly int _CommandLength;
@@ -138,11 +85,6 @@ public class Joycon
     private readonly bool[] _buttonsRemapped = new bool[20];
 
     private readonly float[] _curRotation = [0, 0, 0, 0, 0, 0]; // Filtered motion data
-
-    private static readonly byte[] _stopRumbleBuf = [0x0, 0x1, 0x40, 0x40, 0x0, 0x1, 0x40, 0x40]; // Stop rumble
-    private readonly byte[] _rumbleBuf;
-    private readonly byte[] _lastRumbleSent = new byte[8]; // dedupe: last rumble value applied
-    private bool _hasRumbleSent;
 
     private readonly Dictionary<int, bool> _mouseToggleBtn = [];
 
@@ -179,12 +121,10 @@ public class Joycon
     private StickRangeCalibration _range;
     private StickRangeCalibration _range2;
 
-    private readonly MainForm _form;
+    private readonly IControllerView _view;
     private readonly ILogger? _logger;
 
-    private byte _globalCount;
-
-    private readonly HIDApi.Device _device;
+    private readonly ControllerTransport _transport;
     private bool _hasShaked;
 
     public readonly bool IsThirdParty;
@@ -196,9 +136,6 @@ public class Joycon
     public OutputControllerXbox360 OutXbox => Controller.OutXbox;
     private readonly Lock _updateInputLock = new();
     private readonly Lock _ctsCommunicationsLock = new();
-    // Serializes device writes (and their ACK reads) between the send and the
-    // receive threads: replaces the old pause handshake.
-    private readonly Lock _deviceLock = new();
 
     public int PacketCounter;
 
@@ -222,6 +159,15 @@ public class Joycon
     private readonly RumbleQueue _rumbles;
     private readonly RumbleSignal _rumbleSignal = new(); // event-driven rumble pump
 
+    // Set by the receive thread once a StandardFull battery report has been
+    // parsed. SendCommands waits on it so the first Home LED write carries the
+    // real battery state instead of a steady default.
+    private readonly ManualResetEventSlim _batteryReported = new(false);
+
+    // Last Home LED state applied to the device: the controller loops the
+    // pattern by itself, so the send thread writes 0x38 only when this changes.
+    private HomeLightState? _lastHomeLightState;
+
     public readonly string SerialNumber;
 
     public string SerialOrMac;
@@ -230,20 +176,17 @@ public class Joycon
 
     private int _dropAfterMs;
 
-    private Status _state;
+    private readonly ControllerStateMachine _state = new();
 
-    public Status State
+    public ControllerStatus State
     {
-        get => _state;
+        get => _state.Current;
         private set
         {
-            if (_state == value)
+            if (_state.TryTransition(value))
             {
-                return;
+                OnStateChange(new StateChangedEventArgs(value));
             }
-
-            _state = value;
-            OnStateChange(new StateChangedEventArgs(value));
         }
     }
 
@@ -288,8 +231,8 @@ public class Joycon
 
     public Joycon(
         ILogger? logger,
-        MainForm form,
-        HIDApi.Device device,
+        IControllerView view,
+        IControllerDevice device,
         string path,
         string serialNum,
         bool isUSB,
@@ -299,17 +242,14 @@ public class Joycon
     )
     {
         _logger = logger;
-        _form = form;
+        _view = view;
 
         Config = new(_logger);
         Config.Update();
 
         SerialNumber = serialNum;
         SerialOrMac = serialNum;
-        _device = device;
         _rumbles = new RumbleQueue();
-        _rumbleBuf = new byte[_stopRumbleBuf.Length];
-        StopRumbleInSubcommands();
 
         for (var i = 0; i < _buttonsDownTimestamp.Length; i++)
         {
@@ -331,6 +271,15 @@ public class Joycon
         _dropAfterMs = IsUSB ? 1500 : 3000;
         _MixedComsLength = Math.Max(ReportLength, _CommandLength);
 
+        _transport = new ControllerTransport(
+            device,
+            isUSB,
+            _CommandLength,
+            () => IsDeviceError,
+            () => $"Device unavailable: {State}",
+            msg => DebugPrint(msg, DebugType.Comms),
+            msg => Log(msg, LogLevel.Error));
+
         TimestampCreation = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
     }
 
@@ -346,7 +295,7 @@ public class Joycon
     [MemberNotNullWhen(true, nameof(Other))]
     public bool IsJoined => Other is not null && !ReferenceEquals(Other, this);
 
-    public static bool CanEnableOutput(bool isJoined, bool isLeft) => !isJoined || isLeft;
+    public static bool CanEnableOutput(bool isJoined, bool isLeft) => ControllerPairing.CanEnableOutput(isJoined, isLeft);
 
     public static bool CanEnableOutput(Joycon controller) => CanEnableOutput(controller.IsJoined, controller.IsLeft);
 
@@ -354,8 +303,8 @@ public class Joycon
     public bool IsPrimaryGyro => !IsJoined || Config.GyroLeftHanded == IsLeft;
 
 
-    public bool IsDeviceReady => State > Status.Dropped;
-    public bool IsDeviceError => !IsDeviceReady && State != Status.NotAttached;
+    public bool IsDeviceReady => _state.IsDeviceReady;
+    public bool IsDeviceError => _state.IsDeviceError;
 
 
     public Joycon? Other;
@@ -397,7 +346,7 @@ public class Joycon
 
     public void GetActiveMotionData()
     {
-        var activeMotionData = _form.ActiveCalibrationMotionData(SerialOrMac);
+        var activeMotionData = _view.ActiveCalibrationMotionData(SerialOrMac);
 
         if (activeMotionData != null)
         {
@@ -412,7 +361,7 @@ public class Joycon
 
     public void GetActiveSticksData()
     {
-        var activeSticksData = _form.ActiveCaliSticksData(SerialOrMac);
+        var activeSticksData = _view.ActiveCaliSticksData(SerialOrMac);
         if (activeSticksData != null)
         {
             _activeStick1 = new StickLimitsCalibration(activeSticksData.AsSpan(0, 6));
@@ -530,7 +479,7 @@ public class Joycon
 
         try
         {
-            if (!_device.IsValid)
+            if (!_transport.IsValid)
             {
                 throw new DeviceNullHandleException("reset hidapi");
             }
@@ -560,7 +509,7 @@ public class Joycon
         }
         catch
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
             throw;
         }
     }
@@ -604,7 +553,7 @@ public class Joycon
             SetLEDByPlayerNum(PadId);
             SetFeatures();
 
-            State = Status.Attached;
+            State = ControllerStatus.Attached;
 
             DebugPrint("Done with init.", DebugType.Comms);
         }
@@ -615,7 +564,7 @@ public class Joycon
         }
         catch
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
             throw;
         }
     }
@@ -631,12 +580,12 @@ public class Joycon
             bool resetSuccess = Reset();
             if (!resetSuccess)
             {
-                State = Status.AttachError;
+                State = ControllerStatus.AttachError;
             }
         }
         else
         {
-            State = Status.AttachError;
+            State = ControllerStatus.AttachError;
         }
     }
 
@@ -663,7 +612,7 @@ public class Joycon
 
             for (int tries = 0; ; ++tries)
             {
-                var response = SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false);
+                var response = _transport.SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false);
 
                 if (response != null && response.Payload.Length >= 10)
                 {
@@ -712,14 +661,14 @@ public class Joycon
     {
         // Handshake: the controller ignores other USB commands on a fresh
         // session until this succeeds (dekuNukem USB-HID notes).
-        if (USBCommandCheck(0x02) == 0)
+        if (_transport.USBCommandCheck(0x02) == 0)
         {
             throw new DeviceComFailedException("reset handshake");
         }
 
         // 3Mbit baud rate. Required: without the baud switch the controller
         // stops answering subcommands (SPI reads, report mode, LEDs...).
-        if (USBCommandCheck(0x03) == 0)
+        if (_transport.USBCommandCheck(0x03) == 0)
         {
             throw new DeviceComFailedException("reset baud rate");
         }
@@ -728,7 +677,7 @@ public class Joycon
         // controller sometimes needs a moment to settle after the switch, so
         // retry with a short delay before giving up (the HCI reset then
         // re-enumerates the device and the next session answers).
-        for (int tries = 0; USBCommandCheck(0x02) == 0; ++tries)
+        for (int tries = 0; _transport.USBCommandCheck(0x02) == 0; ++tries)
         {
             if (tries >= 3)
             {
@@ -739,7 +688,7 @@ public class Joycon
         }
 
         // Prevent HID timeout: keep the Pro Controller on USB.
-        if (!USBCommand(0x04)) // does not send a response
+        if (!_transport.USBCommand(0x04)) // does not send a response
         {
             throw new DeviceComFailedException("reset usb only");
         }
@@ -751,55 +700,42 @@ public class Joycon
         byte[] btmac_host = Program.BtMac.GetAddressBytes();
 
         // send host MAC and acquire Joycon MAC
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x01, btmac_host[5], btmac_host[4], btmac_host[3], btmac_host[2], btmac_host[1], btmac_host[0]]);
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x02]); // LTKhash
-        SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x01, btmac_host[5], btmac_host[4], btmac_host[3], btmac_host[2], btmac_host[1], btmac_host[0]]);
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x02]); // LTKhash
+        _transport.SubcommandWithResponse(SubCommandOperation.ManualBluetoothPairing, [0x03]); // save pairing info
     }
 
     public bool SetPlayerLED(byte leds = 0x00)
     {
-        return SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
+        return _transport.SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
     }
 
-    public bool SetHomeLight(bool on, bool checkResponse = false)
+    public bool SetHomeLight(HomeLightState state, bool checkResponse = false)
     {
         if (!HomeLightSupported())
         {
             return false;
         }
 
-        // Native behavior: LED permanently on at 100% intensity (like the
-        // console/Steam). Reference: dekuNukem subcommand 0x38 notes.
-        // Byte 0: mini cycles 0x0 | global duration 0xF (175ms)
-        // Byte 1: start intensity 0xF | full cycles 0x0 (repeat forever ->
-        //         after the 1st mini cycle the LED stays on at start intensity)
-        // Byte 2: mini cycle 1 intensity 0xF (mini cycle 2 unused)
-        // Byte 3: fading/duration multipliers 0x11
-        const byte StartIntensity = 0xF;
-        const byte MiniCycleIntensity = 0xF;
-        const byte NbFullCycles = 0x0;
-
-        Span<byte> buf =
-        [
-            0x0F,
-            BitWrangler.EncodeNibblesAsByteLittleEndian(NbFullCycles, on ? StartIntensity : (byte)0x0),
-            BitWrangler.EncodeNibblesAsByteLittleEndian(0x0, on ? MiniCycleIntensity : (byte)0x0),
-            0x11,
-        ];
+        // Reference: dekuNukem subcommand 0x38 notes; the byte layout per
+        // pattern (steady/off/blink/breathe) lives in HomeLightPayload.
+        Span<byte> buf = stackalloc byte[HomeLightPayload.MaxLength];
+        int length = HomeLightPayload.Write(state, buf);
+        buf = buf[..length];
 
         // When sequencing matters (shutdown: LED off -> player LEDs off ->
         // report mode), wait for the controller's ACK so the next command is
         // not swallowed by a fast burst (observed on close).
         if (checkResponse)
         {
-            return SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
+            return _transport.SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
         }
 
-        int length = Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
+        int written = _transport.Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
 
-        if (length <= 0)
+        if (written <= 0)
         {
-            Log($"SetHomeLight write error: {ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
+            Log($"SetHomeLight write error: {_transport.ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
         }
 
         return true;
@@ -807,8 +743,8 @@ public class Joycon
 
     private bool SetHCIState(byte state)
     {
-        StopRumbleInSubcommands();
-        return SubcommandWithResponse(SubCommandOperation.SetHCIState, [state]) != null;
+        _transport.StopRumbleInSubcommands();
+        return _transport.SubcommandWithResponse(SubCommandOperation.SetHCIState, [state]) != null;
     }
 
     private void SetMotion(bool enable)
@@ -818,7 +754,7 @@ public class Joycon
             return;
         }
 
-        SubcommandWithResponse(SubCommandOperation.EnableIMU, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.EnableIMU, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void SetMotionSensitivity()
@@ -835,49 +771,18 @@ public class Joycon
             0x01, // gyroscope performance rate : 0x00 = 833hz, 0x01 = 208hz (default)
             0x01  // accelerometer anti-aliasing filter bandwidth : 0x00 = 200hz, 0x01 = 100hz (default)
         ];
-        SubcommandWithResponse(SubCommandOperation.SetIMUSensitivity, buf);
+        _transport.SubcommandWithResponse(SubCommandOperation.SetIMUSensitivity, buf);
     }
 
     private void SetRumble(bool enable, bool checkResponse = true)
     {
         if (checkResponse)
         {
-            SubcommandWithResponse(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
+            _transport.SubcommandWithResponse(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
             return;
         }
 
-        Subcommand(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
-    }
-
-    // Native rumble update: the "rumble only" output report (0x10) carries the
-    // 8-byte rumble data with no subcommand and no ACK. hid-nintendo uses this
-    // for every rumble update; EnableVibration (0x48) is only sent once at
-    // init (SetFeatures), not on every update.
-    private int SendRumbleOnly()
-    {
-        Span<byte> buf = stackalloc byte[_CommandLength];
-        buf.Clear();
-
-        buf[0] = 0x10; // JC_OUTPUT_RUMBLE_ONLY
-        buf[1] = (byte)(_globalCount & 0x0F);
-        ++_globalCount;
-        _rumbleBuf.CopyTo(buf[2..]);
-
-        return Write(buf);
-    }
-
-    private void IgnoreRumbleInSubcommands()
-    {
-        Array.Clear(_rumbleBuf);
-    }
-
-    private void StopRumbleInSubcommands()
-    {
-        Array.Copy(_stopRumbleBuf, _rumbleBuf, _rumbleBuf.Length);
-        // The next subcommand carries this stop sequence, so the controller's
-        // rumble is about to be cleared: make the send thread re-apply the
-        // game's value afterwards instead of swallowing it as a duplicate.
-        _hasRumbleSent = false;
+        _transport.Subcommand(SubCommandOperation.EnableVibration, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void SetNFCIR(bool enable)
@@ -887,17 +792,17 @@ public class Joycon
             return;
         }
 
-        SubcommandWithResponse(SubCommandOperation.SetMCUState, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.SetMCUState, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private bool SetReportMode(InputReportMode reportMode, bool checkResponse = true)
     {
         if (checkResponse)
         {
-            return SubcommandWithResponse(SubCommandOperation.SetReportMode, [(byte)reportMode]) != null;
+            return _transport.SubcommandWithResponse(SubCommandOperation.SetReportMode, [(byte)reportMode]) != null;
         }
 
-        Subcommand(SubCommandOperation.SetReportMode, [(byte)reportMode]);
+        _transport.Subcommand(SubCommandOperation.SetReportMode, [(byte)reportMode]);
         return true;
     }
 
@@ -907,7 +812,7 @@ public class Joycon
 
         for (var i = 0; i < 5; ++i)
         {
-            response = SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false); //Uses response
+            response = _transport.SubcommandWithResponse(SubCommandOperation.RequestDeviceInfo, [], false); //Uses response
 
             if (response == null)
             {
@@ -950,7 +855,7 @@ public class Joycon
 
     private void SetLowPowerState(bool enable)
     {
-        SubcommandWithResponse(SubCommandOperation.EnableLowPowerMode, [enable ? (byte)0x01 : (byte)0x00]);
+        _transport.SubcommandWithResponse(SubCommandOperation.EnableLowPowerMode, [enable ? (byte)0x01 : (byte)0x00]);
     }
 
     private void BTActivate()
@@ -961,8 +866,8 @@ public class Joycon
         }
 
         // Allow device to talk to BT again
-        USBCommand(0x05);
-        USBCommand(0x06);
+        _transport.USBCommand(0x05);
+        _transport.USBCommand(0x06);
     }
 
     public bool PowerOff()
@@ -974,7 +879,7 @@ public class Joycon
 
         Log("Powering off.");
 
-        if (!SetHCIState(0x00) && _device.GetErrorCode() != (int)HIDApi.Device.ErrorCode.DeviceNotConnected)
+        if (!SetHCIState(0x00) && _transport.GetErrorCode() != IControllerDevice.DeviceNotConnectedErrorCode)
         {
             return false;
         }
@@ -1021,7 +926,7 @@ public class Joycon
     private void BatteryChanged()
     {
         // battery changed level
-        _form.SetBatteryColor(this, Battery);
+        _view.SetBatteryColor(this, Battery);
 
         if (IsUSB || Charging || Battery > BatteryLevel.Low)
         {
@@ -1032,18 +937,33 @@ public class Joycon
         {
             _lowBatteryNotified = true;
             var msg = $"Controller {PadId} ({GetControllerName()}) - low battery notification!";
-            _form.Tooltip(msg);
+            _view.Tooltip(msg);
         }
+
+        // The send thread recomputes the Home LED pattern from the new level.
+        _rumbleSignal.Release();
     }
 
     private void ChargingChanged()
     {
-        _form.SetCharging(this, Charging);
+        _view.SetCharging(this, Charging);
+
+        // Charging changes the Home LED pattern (breathe), so wake the send thread.
+        _rumbleSignal.Release();
+    }
+
+    // A soft reconnect can drop the controller's Home LED pattern, but the
+    // send loop only re-writes when the computed state changes. Force it to
+    // re-apply the current state on the next wake.
+    private void ResetHomeLight()
+    {
+        _lastHomeLightState = null;
+        _rumbleSignal.Release();
     }
 
     public void Detach(bool close = true, bool keepVirtualPad = false, bool shutdown = true)
     {
-        if (State == Status.NotAttached)
+        if (State == ControllerStatus.NotAttached)
         {
             return;
         }
@@ -1055,10 +975,10 @@ public class Joycon
             DisconnectViGEm();
         }
 
-        StopRumbleInSubcommands();
+        _transport.StopRumbleInSubcommands();
         _rumbles.Clear();
 
-        if (_device.IsValid)
+        if (_transport.IsValid)
         {
             if (shutdown && IsDeviceReady)
             {
@@ -1069,11 +989,11 @@ public class Joycon
 
             if (close)
             {
-                _device.Dispose();
+                _transport.Dispose();
             }
         }
 
-        State = Status.NotAttached;
+        State = ControllerStatus.NotAttached;
     }
 
     public void Drop(bool error = false, bool waitThreads = true)
@@ -1082,7 +1002,7 @@ public class Joycon
         // so you have to call AbortCommunicationThreads again with waitThreads to true
         AbortCommunicationThreads(waitThreads);
 
-        State = error ? Status.Errored : Status.Dropped;
+        State = error ? ControllerStatus.Errored : ControllerStatus.Dropped;
     }
 
     private void AbortCommunicationThreads(bool waitThreads = true)
@@ -1096,9 +1016,9 @@ public class Joycon
         }
 
         // Read is blocking, interrupt it to close the ReceiveReports thread
-        if (_device.IsValid)
+        if (_transport.IsValid)
         {
-            _device.InterruptRead(true);
+            _transport.InterruptRead(true);
         }
 
         if (waitThreads)
@@ -1109,9 +1029,9 @@ public class Joycon
             _sendCommandsThread = null;
 
             // Allow reads on the device again
-            if (_device.IsValid)
+            if (_transport.IsValid)
             {
-                _device.InterruptRead(false);
+                _transport.InterruptRead(false);
             }
 
             lock (_ctsCommunicationsLock)
@@ -1199,13 +1119,13 @@ public class Joycon
     // Run from poll thread
     private ReceiveError ReceiveRaw(Span<byte> buf)
     {
-        if (!_device.IsValid)
+        if (!_transport.IsValid)
         {
             return ReceiveError.InvalidHandle;
         }
 
         // The controller should report back at 60hz or between 60-120hz for the Pro Controller in USB
-        var length = Read(buf, _dropAfterMs);
+        var length = _transport.Read(buf, _dropAfterMs);
 
         if (length < 0)
         {
@@ -1465,12 +1385,12 @@ public class Joycon
         // overwrite custom-mapped buttons
         if (Settings.Value("capture") != "0")
         {
-            _buttonsRemapped[(int)Button.Capture] = false;
+            _buttonsRemapped[(int)ControllerButton.Capture] = false;
         }
 
         if (Settings.Value("home") != "0")
         {
-            _buttonsRemapped[(int)Button.Home] = false;
+            _buttonsRemapped[(int)ControllerButton.Home] = false;
         }
 
         // single joycon mode
@@ -1478,105 +1398,105 @@ public class Joycon
         {
             if (Settings.Value("sl_l") != "0")
             {
-                _buttonsRemapped[(int)Button.SL] = false;
+                _buttonsRemapped[(int)ControllerButton.SL] = false;
             }
 
             if (Settings.Value("sr_l") != "0")
             {
-                _buttonsRemapped[(int)Button.SR] = false;
+                _buttonsRemapped[(int)ControllerButton.SR] = false;
             }
         }
         else
         {
             if (Settings.Value("sl_r") != "0")
             {
-                _buttonsRemapped[(int)Button.SL] = false;
+                _buttonsRemapped[(int)ControllerButton.SL] = false;
             }
 
             if (Settings.Value("sr_r") != "0")
             {
-                _buttonsRemapped[(int)Button.SR] = false;
+                _buttonsRemapped[(int)ControllerButton.SR] = false;
             }
         }
     }
 
     private void SimulateRemappedButtons()
     {
-        if (_buttonsDown[(int)Button.Capture])
+        if (_buttonsDown[(int)ControllerButton.Capture])
         {
             Simulate(Settings.Value("capture"), false);
         }
 
-        if (_buttonsUp[(int)Button.Capture])
+        if (_buttonsUp[(int)ControllerButton.Capture])
         {
             Simulate(Settings.Value("capture"), false, true);
         }
 
-        if (_buttonsDown[(int)Button.Home])
+        if (_buttonsDown[(int)ControllerButton.Home])
         {
             Simulate(Settings.Value("home"), false);
         }
 
-        if (_buttonsUp[(int)Button.Home])
+        if (_buttonsUp[(int)ControllerButton.Home])
         {
             Simulate(Settings.Value("home"), false, true);
         }
 
-        SimulateContinous((int)Button.Capture, Settings.Value("capture"));
-        SimulateContinous((int)Button.Home, Settings.Value("home"));
+        SimulateContinous((int)ControllerButton.Capture, Settings.Value("capture"));
+        SimulateContinous((int)ControllerButton.Home, Settings.Value("home"));
 
         if (IsLeft)
         {
-            if (_buttonsDown[(int)Button.SL])
+            if (_buttonsDown[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_l"), false);
             }
 
-            if (_buttonsUp[(int)Button.SL])
+            if (_buttonsUp[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_l"), false, true);
             }
 
-            if (_buttonsDown[(int)Button.SR])
+            if (_buttonsDown[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_l"), false);
             }
 
-            if (_buttonsUp[(int)Button.SR])
+            if (_buttonsUp[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_l"), false, true);
             }
 
-            SimulateContinous(_buttons[(int)Button.SL], Settings.Value("sl_l"));
-            SimulateContinous(_buttons[(int)Button.SR], Settings.Value("sr_l"));
+            SimulateContinous(_buttons[(int)ControllerButton.SL], Settings.Value("sl_l"));
+            SimulateContinous(_buttons[(int)ControllerButton.SR], Settings.Value("sr_l"));
         }
 
         if (!IsLeft || IsJoined)
         {
             var controller = !IsLeft ? this : Other!;
 
-            if (controller._buttonsDown[(int)Button.SL])
+            if (controller._buttonsDown[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_r"), false);
             }
 
-            if (controller._buttonsUp[(int)Button.SL])
+            if (controller._buttonsUp[(int)ControllerButton.SL])
             {
                 Simulate(Settings.Value("sl_r"), false, true);
             }
 
-            if (controller._buttonsDown[(int)Button.SR])
+            if (controller._buttonsDown[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_r"), false);
             }
 
-            if (controller._buttonsUp[(int)Button.SR])
+            if (controller._buttonsUp[(int)ControllerButton.SR])
             {
                 Simulate(Settings.Value("sr_r"), false, true);
             }
 
-            SimulateContinous(controller._buttons[(int)Button.SL], Settings.Value("sl_r"));
-            SimulateContinous(controller._buttons[(int)Button.SR], Settings.Value("sr_r"));
+            SimulateContinous(controller._buttons[(int)ControllerButton.SL], Settings.Value("sl_r"));
+            SimulateContinous(controller._buttons[(int)ControllerButton.SR], Settings.Value("sr_r"));
         }
 
         bool hasShaked = IsPrimaryGyro ? _hasShaked : Other._hasShaked;
@@ -1642,8 +1562,8 @@ public class Joycon
 
         // Holding Home long is just another trigger for the same shutdown.
         if (shutdownReason == null &&
-            _buttons[(int)Button.Home] &&
-            TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)Button.Home]) > 1500)
+            _buttons[(int)ControllerButton.Home] &&
+            TimestampToMs(timestampNow - _buttonsDownTimestamp[(int)ControllerButton.Home]) > 1500)
         {
             shutdownReason = "Home held";
         }
@@ -1668,17 +1588,17 @@ public class Joycon
         {
             const int MaxClickDelayMs = 300;
 
-            if (_buttonsDown[(int)Button.Stick])
+            if (_buttonsDown[(int)ControllerButton.Stick])
             {
                 if (_lastStickDoubleClick != -1 &&
-                    TimestampToMs(_buttonsDownTimestamp[(int)Button.Stick] - _lastStickDoubleClick) < MaxClickDelayMs)
+                    TimestampToMs(_buttonsDownTimestamp[(int)ControllerButton.Stick] - _lastStickDoubleClick) < MaxClickDelayMs)
                 {
                     Program.Mgr.JoinOrSplitJoycon(this);
                     _lastStickDoubleClick = -1;
                 }
                 else
                 {
-                    _lastStickDoubleClick = _buttonsDownTimestamp[(int)Button.Stick];
+                    _lastStickDoubleClick = _buttonsDownTimestamp[(int)ControllerButton.Stick];
                 }
             }
         }
@@ -1720,13 +1640,10 @@ public class Joycon
             // reset mouse position to centre of primary monitor
             if (HandleJoyAction("reset_mouse", out button) &&
                 IsButtonDown(button) &&
-                Screen.PrimaryScreen is Screen primaryScreen)
+                _view.TryGetPrimaryScreenSize(out var screenWidth, out var screenHeight))
             {
                 WindowsInput.Simulate.Events()
-                    .MoveTo(
-                        primaryScreen.Bounds.Width / 2,
-                        primaryScreen.Bounds.Height / 2
-                    )
+                    .MoveTo(screenWidth / 2, screenHeight / 2)
                     .Invoke();
             }
         }
@@ -1759,7 +1676,7 @@ public class Joycon
                 dy = (int)(Config.GyroAnalogSensitivity * (_motion.Gyroscope.Y * dt));
             }
 
-            if (_buttons[(int)Button.Shoulder2])
+            if (_buttons[(int)ControllerButton.Shoulder2])
             {
                 _sliderVal[IsLeft ? 0 : 1] = (byte)Math.Clamp(_sliderVal[IsLeft ? 0 : 1] + dy, 0, byte.MaxValue);
             }
@@ -1770,7 +1687,7 @@ public class Joycon
 
             if (!IsJoycon)
             {
-                if (_buttons[(int)Button.Shoulder22])
+                if (_buttons[(int)ControllerButton.Shoulder22])
                 {
                     _sliderVal[1] = (byte)Math.Clamp(_sliderVal[1] + dy, 0, byte.MaxValue);
                 }
@@ -1873,6 +1790,15 @@ public class Joycon
         Battery = BitWrangler.ByteToEnumOrDefault(highNibble, BatteryLevel.Unknown, 0x0E);
         Charging = (highNibble & 0x1) == 1;
 
+        // The first Home LED write must carry the real battery state: let the
+        // send thread's wait complete.
+        _batteryReported.Set();
+
+        if (prevBattery != Battery || prevCharging != Charging)
+        {
+            Log($"Battery {Battery} (raw 0x{highNibble:X2}), charging={Charging}", LogLevel.Debug, DebugType.Comms);
+        }
+
         if (prevBattery != Battery)
         {
             BatteryChanged();
@@ -1889,9 +1815,15 @@ public class Joycon
         // Native cadence (hid-nintendo JC_RUMBLE_PERIOD_MS = 50): rumble is a
         // held value, not a continuous stream — send at most 20x/s.
         const int SendRumbleIntervalMs = 50;
+        // Wait (bounded) for the first battery report before the first Home LED
+        // computation: the receive thread sets _batteryReported in
+        // GetBatteryInfos. Without the wait the Ready event wrote a steady
+        // default and the real pattern back-to-back, which the controller could
+        // drop after a power-off reconnect.
+        const int HomeLightBatteryReportTimeoutMs = 1000;
 
         Stopwatch timeSinceRumble = new();
-        var oldHomeLEDOn = false;
+        var waitedForBatteryReport = false;
 
         while (IsDeviceReady)
         {
@@ -1899,47 +1831,57 @@ public class Joycon
 
             if (Program.IsSuspended)
             {
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
                 }
 
                 Thread.Sleep(10);
                 continue;
             }
 
+            if (!waitedForBatteryReport)
+            {
+                waitedForBatteryReport = true;
+                _batteryReported.Wait(HomeLightBatteryReportTimeoutMs, token);
+            }
+
             // The receive thread may be handling a request (or a soft
             // reconnect): wait for the device lock instead of the old pause
             // handshake. The rumble buffer is shared with the receive thread's
             // subcommands, so the dequeue is inside the lock too.
-            lock (_deviceLock)
+            lock (_transport.Lock)
             {
                 var sendRumble = false;
 
                 if (!timeSinceRumble.IsRunning || timeSinceRumble.ElapsedMilliseconds > SendRumbleIntervalMs)
                 {
-                    if (_rumbles.TryDequeueLast(_rumbleBuf))
+                    if (_rumbles.TryDequeueLast(_transport.RumbleBuffer))
                     {
                         // ViGEm re-raises the same feedback value every frame;
                         // only send when it changed from what is applied.
-                        sendRumble = !_hasRumbleSent || !_rumbleBuf.AsSpan().SequenceEqual(_lastRumbleSent);
-                        _rumbleBuf.CopyTo(_lastRumbleSent, 0);
-                        _hasRumbleSent = true;
+                        sendRumble = _transport.IsRumbleChanged();
+                        _transport.CommitRumble();
                         timeSinceRumble.Restart();
                     }
                 }
 
                 var subCommandSent = false;
-                var homeLEDOn = Config.HomeLEDOn;
+                var homeLightState = HomeLightIndicator.Compute(
+                    new HomeLightSettings(Config.HomeLEDOn, Config.HomeLEDIntensity, Config.BatteryIndicatorEnabled),
+                    Battery,
+                    Charging);
 
                 // This thread starts only after the controller is fully
                 // initialized (Begin() == "Ready"), so the first iteration is
-                // the ready event: apply the home light once, then only on
-                // config changes.
-                if (oldHomeLEDOn != homeLEDOn)
+                // the ready event: apply the home light once, then only on a
+                // real pattern change (config, battery level or charging).
+                // The pattern repeats on the controller itself (0x38 full
+                // cycles = repeat forever), so no periodic writes are needed.
+                if (_lastHomeLightState != homeLightState)
                 {
-                    subCommandSent = SetHomeLight(homeLEDOn);
-                    oldHomeLEDOn = homeLEDOn;
+                    subCommandSent = SetHomeLight(homeLightState);
+                    _lastHomeLightState = homeLightState;
                 }
 
                 if (sendRumble)
@@ -1949,10 +1891,10 @@ public class Joycon
                     // rumble-only report (0x10, no subcommand, no ACK).
                     if (!subCommandSent)
                     {
-                        SendRumbleOnly();
+                        _transport.SendRumbleOnly();
                     }
 
-                    IgnoreRumbleInSubcommands();
+                    _transport.IgnoreRumbleInSubcommands();
                 }
             }
 
@@ -2004,9 +1946,9 @@ public class Joycon
             {
                 bool requestSuccess;
 
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
 
                     if (request.Kind == SendRequestKind.Shutdown)
                     {
@@ -2050,9 +1992,9 @@ public class Joycon
                     continue;
                 }
 
-                lock (_deviceLock)
+                lock (_transport.Lock)
                 {
-                    StopRumbleInSubcommands();
+                    _transport.StopRumbleInSubcommands();
 
                     if (IsUSB)
                     {
@@ -2076,6 +2018,10 @@ public class Joycon
                         SetReportMode(InputReportMode.StandardFull);
                     }
 
+                    // The controller may have lost its Home LED pattern while
+                    // the link was down: re-apply the current state.
+                    ResetHomeLight();
+
                     ++reconnectAttempts;
                     timeSinceError.Restart();
                     errorTimerOffsetMs = 0;
@@ -2092,7 +2038,7 @@ public class Joycon
 
                     if (IsDeviceReady)
                     {
-                        State = Status.MotionDataOk;
+                        State = ControllerStatus.MotionDataOk;
                         timeSinceError.Reset();
                         errorTimerOffsetMs = 0;
                         reconnectAttempts = 0;
@@ -2122,13 +2068,6 @@ public class Joycon
         }
     }
 
-    private static ushort Scale16bitsTo12bits(ushort value)
-    {
-        const float Scale16bitsTo12bits = 4095f / 65535f;
-
-        return (ushort)MathF.Round(value * Scale16bitsTo12bits);
-    }
-
     private void ExtractSticksValues(ReadOnlySpan<byte> reportBuf)
     {
         if (!SticksSupported())
@@ -2136,166 +2075,12 @@ public class Joycon
             return;
         }
 
-        byte reportType = reportBuf[0];
-
-        if (reportType == (byte)InputReportMode.StandardFull)
-        {
-            var offset = IsLeft ? 0 : 3;
-
-            _stickPrecal.X = BitWrangler.Lower3NibblesLittleEndian(reportBuf[6 + offset], reportBuf[7 + offset]);
-            _stickPrecal.Y = BitWrangler.Upper3NibblesLittleEndian(reportBuf[7 + offset], reportBuf[8 + offset]);
-
-            if (IsPro)
-            {
-                _stick2Precal.X = BitWrangler.Lower3NibblesLittleEndian(reportBuf[9], reportBuf[10]);
-                _stick2Precal.Y = BitWrangler.Upper3NibblesLittleEndian(reportBuf[10], reportBuf[11]);
-            }
-        }
-        else if (reportType == (byte)InputReportMode.SimpleHID)
-        {
-            if (IsPro)
-            {
-                // Scale down to 12 bits to match the calibrations datas precision
-                // Invert y axis by substracting from 0xFFFF to match 0x30 reports 
-                _stickPrecal.X = Scale16bitsTo12bits(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[4], reportBuf[5]));
-                _stickPrecal.Y = Scale16bitsTo12bits(BitWrangler.InvertWord(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[6], reportBuf[7])));
-
-                _stick2Precal.X = Scale16bitsTo12bits(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[8], reportBuf[9]));
-                _stick2Precal.Y = Scale16bitsTo12bits(BitWrangler.InvertWord(BitWrangler.EncodeBytesAsWordLittleEndian(reportBuf[10], (reportBuf[11]))));
-            }
-            else
-            {
-                // Simulate stick data from stick hat data
-
-                int offsetX = 0;
-                int offsetY = 0;
-
-                byte stickHat = reportBuf[3];
-
-                // Rotate the stick hat to the correct stick orientation.
-                // The following table contains the position of the stick hat for each value
-                // Each value on the edges can be easily rotated with a modulo as those are successive increments of 2
-                // (1 3 5 7) and (0 2 4 6)
-                // ------------------
-                // | SL | SYNC | SR |
-                // |----------------|
-                // | 7  |  0   | 1  |
-                // |----------------|
-                // | 6  |  8   | 2  |
-                // |----------------|
-                // | 5  |  4   | 3  |
-                // ------------------
-                if (stickHat < 0x08) // Some thirdparty controller set it to 0x0F instead of 0x08 when centered
-                {
-                    var rotation = IsLeft ? 0x02 : 0x06;
-                    stickHat = (byte)((stickHat + rotation) % 8);
-                }
-
-                switch (stickHat)
-                {
-                    case 0x00: offsetY = _stickCal.YMax; break; // top
-                    case 0x01: offsetX = _stickCal.XMax; offsetY = _stickCal.YMax; break; // top right
-                    case 0x02: offsetX = _stickCal.XMax; break; // right
-                    case 0x03: offsetX = _stickCal.XMax; offsetY = -_stickCal.YMin; break; // bottom right
-                    case 0x04: offsetY = -_stickCal.YMin; break; // bottom
-                    case 0x05: offsetX = -_stickCal.XMin; offsetY = -_stickCal.YMin; break; // bottom left
-                    case 0x06: offsetX = -_stickCal.XMin; break; // left
-                    case 0x07: offsetX = -_stickCal.XMin; offsetY = _stickCal.YMax; break; // top left
-                    case 0x08: default: break; // center
-                }
-
-                _stickPrecal.X = (ushort)(_stickCal.XCenter + offsetX);
-                _stickPrecal.Y = (ushort)(_stickCal.YCenter + offsetY);
-            }
-        }
-        else
-        {
-            throw new NotImplementedException($"Cannot extract sticks values for report {reportType:X}");
-        }
+        (_stickPrecal, _stick2Precal) = ControllerReportDecoder.DecodeSticksRaw(reportBuf, IsLeft, IsPro, _stickCal);
     }
 
     private void ExtractButtonsValues(ReadOnlySpan<byte> reportBuf)
     {
-        byte reportType = reportBuf[0];
-
-        if (reportType == (byte)InputReportMode.StandardFull)
-        {
-            var offset = IsLeft ? 2 : 0;
-
-            _buttons[(int)Button.DpadDown] = (reportBuf[3 + offset] & (IsLeft ? 0x01 : 0x04)) != 0;
-            _buttons[(int)Button.DpadRight] = (reportBuf[3 + offset] & (IsLeft ? 0x04 : 0x08)) != 0;
-            _buttons[(int)Button.DpadUp] = (reportBuf[3 + offset] & 0x02) != 0;
-            _buttons[(int)Button.DpadLeft] = (reportBuf[3 + offset] & (IsLeft ? 0x08 : 0x01)) != 0;
-            _buttons[(int)Button.Home] = (reportBuf[4] & 0x10) != 0;
-            _buttons[(int)Button.Capture] = (reportBuf[4] & 0x20) != 0;
-            _buttons[(int)Button.Minus] = (reportBuf[4] & 0x01) != 0;
-            _buttons[(int)Button.Plus] = (reportBuf[4] & 0x02) != 0;
-            _buttons[(int)Button.Stick] = (reportBuf[4] & (IsLeft ? 0x08 : 0x04)) != 0;
-            _buttons[(int)Button.Shoulder1] = (reportBuf[3 + offset] & 0x40) != 0;
-            _buttons[(int)Button.Shoulder2] = (reportBuf[3 + offset] & 0x80) != 0;
-            _buttons[(int)Button.SR] = (reportBuf[3 + offset] & 0x10) != 0;
-            _buttons[(int)Button.SL] = (reportBuf[3 + offset] & 0x20) != 0;
-
-            if (!IsJoycon)
-            {
-                _buttons[(int)Button.B] = (reportBuf[3] & 0x04) != 0;
-                _buttons[(int)Button.A] = (reportBuf[3] & 0x08) != 0;
-                _buttons[(int)Button.X] = (reportBuf[3] & 0x02) != 0;
-                _buttons[(int)Button.Y] = (reportBuf[3] & 0x01) != 0;
-
-                _buttons[(int)Button.Shoulder21] = (reportBuf[3] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder22] = (reportBuf[3] & 0x80) != 0;
-
-                _buttons[(int)Button.Stick2] = (reportBuf[4] & 0x04) != 0;
-            }
-        }
-        else if (reportType == (byte)InputReportMode.SimpleHID)
-        {
-            _buttons[(int)Button.Home] = (reportBuf[2] & 0x10) != 0;
-            _buttons[(int)Button.Capture] = (reportBuf[2] & 0x20) != 0;
-            _buttons[(int)Button.Minus] = (reportBuf[2] & 0x01) != 0;
-            _buttons[(int)Button.Plus] = (reportBuf[2] & 0x02) != 0;
-            _buttons[(int)Button.Stick] = (reportBuf[2] & (IsLeft ? 0x04 : 0x08)) != 0;
-
-            if (!IsJoycon)
-            {
-                byte stickHat = reportBuf[3];
-
-                _buttons[(int)Button.DpadDown] = stickHat == 0x03 || stickHat == 0x04 || stickHat == 0x05;
-                _buttons[(int)Button.DpadRight] = stickHat == 0x01 || stickHat == 0x02 || stickHat == 0x03;
-                _buttons[(int)Button.DpadUp] = stickHat == 0x07 || stickHat == 0x00 || stickHat == 0x01;
-                _buttons[(int)Button.DpadLeft] = stickHat == 0x05 || stickHat == 0x06 || stickHat == 0x07;
-
-                _buttons[(int)Button.B] = (reportBuf[1] & 0x01) != 0;
-                _buttons[(int)Button.A] = (reportBuf[1] & 0x02) != 0;
-                _buttons[(int)Button.X] = (reportBuf[1] & 0x08) != 0;
-                _buttons[(int)Button.Y] = (reportBuf[1] & 0x04) != 0;
-
-                _buttons[(int)Button.Shoulder1] = (reportBuf[1] & 0x10) != 0;
-                _buttons[(int)Button.Shoulder2] = (reportBuf[1] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder21] = (reportBuf[1] & 0x20) != 0;
-                _buttons[(int)Button.Shoulder22] = (reportBuf[1] & 0x80) != 0;
-
-                _buttons[(int)Button.Stick2] = (reportBuf[2] & 0x08) != 0;
-            }
-            else
-            {
-                _buttons[(int)Button.DpadDown] = (reportBuf[1] & (IsLeft ? 0x02 : 0x04)) != 0;
-                _buttons[(int)Button.DpadRight] = (reportBuf[1] & (IsLeft ? 0x08 : 0x01)) != 0;
-                _buttons[(int)Button.DpadUp] = (reportBuf[1] & (IsLeft ? 0x04 : 0x02)) != 0;
-                _buttons[(int)Button.DpadLeft] = (reportBuf[1] & (IsLeft ? 0x01 : 0x08)) != 0;
-
-                _buttons[(int)Button.Shoulder1] = (reportBuf[2] & 0x40) != 0;
-                _buttons[(int)Button.Shoulder2] = (reportBuf[2] & 0x80) != 0;
-
-                _buttons[(int)Button.SR] = (reportBuf[1] & 0x20) != 0;
-                _buttons[(int)Button.SL] = (reportBuf[1] & 0x10) != 0;
-            }
-        }
-        else
-        {
-            throw new NotImplementedException($"Cannot extract buttons values for report {reportType:X}");
-        }
+        ControllerReportDecoder.DecodeButtons(reportBuf, IsJoycon, IsLeft, _buttons);
     }
 
     private void ProcessButtonsAndSticks(ReadOnlySpan<byte> reportBuf)
@@ -2376,17 +2161,17 @@ public class Joycon
             return;
         }
 
-        mainController._buttons[(int)Button.B] = otherController._buttons[(int)Button.DpadDown];
-        mainController._buttons[(int)Button.A] = otherController._buttons[(int)Button.DpadRight];
-        mainController._buttons[(int)Button.X] = otherController._buttons[(int)Button.DpadUp];
-        mainController._buttons[(int)Button.Y] = otherController._buttons[(int)Button.DpadLeft];
+        mainController._buttons[(int)ControllerButton.B] = otherController._buttons[(int)ControllerButton.DpadDown];
+        mainController._buttons[(int)ControllerButton.A] = otherController._buttons[(int)ControllerButton.DpadRight];
+        mainController._buttons[(int)ControllerButton.X] = otherController._buttons[(int)ControllerButton.DpadUp];
+        mainController._buttons[(int)ControllerButton.Y] = otherController._buttons[(int)ControllerButton.DpadLeft];
 
-        mainController._buttons[(int)Button.Stick2] = otherController._buttons[(int)Button.Stick];
-        mainController._buttons[(int)Button.Shoulder21] = otherController._buttons[(int)Button.Shoulder1];
-        mainController._buttons[(int)Button.Shoulder22] = otherController._buttons[(int)Button.Shoulder2];
+        mainController._buttons[(int)ControllerButton.Stick2] = otherController._buttons[(int)ControllerButton.Stick];
+        mainController._buttons[(int)ControllerButton.Shoulder21] = otherController._buttons[(int)ControllerButton.Shoulder1];
+        mainController._buttons[(int)ControllerButton.Shoulder22] = otherController._buttons[(int)ControllerButton.Shoulder2];
 
-        mainController._buttons[(int)Button.Home] = otherController._buttons[(int)Button.Home];
-        mainController._buttons[(int)Button.Plus] = otherController._buttons[(int)Button.Plus];
+        mainController._buttons[(int)ControllerButton.Home] = otherController._buttons[(int)ControllerButton.Home];
+        mainController._buttons[(int)ControllerButton.Plus] = otherController._buttons[(int)ControllerButton.Plus];
 
         mainController._stick2 = otherController._stick;
     }
@@ -2584,8 +2369,8 @@ public class Joycon
         // right after the virtual device is created) for the first 2 seconds.
         _rumbleSuppressUntil = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
 
-        // Note: the receive phase is blocking and interruptible since the
-        // upstream "read interrupt" change (BlockingRead + InterruptRead).
+        // Note: the receive phase is blocking and interruptible via the
+        // transport's InterruptRead (upstream "read interrupt" change).
 
         _receiveReportsThread = new Thread(
             () =>
@@ -2739,19 +2524,9 @@ public class Joycon
         }
     }
 
-    private static short CastStickValue(float stickValue)
-    {
-        return (short)MathF.Round(stickValue * (stickValue > 0 ? short.MaxValue : -short.MinValue));
-    }
-
-    private static byte CastStickValueByte(float stickValue)
-    {
-        return (byte)MathF.Round((stickValue + 1.0f) * 0.5F * byte.MaxValue);
-    }
-
     public void SetRumble(float lowFreq, float highFreq, float lowAmplitude, float highAmplitude)
     {
-        if (State <= Status.Attached)
+        if (State <= ControllerStatus.Attached)
         {
             return;
         }
@@ -2764,73 +2539,6 @@ public class Joycon
 
         // Wake the send thread immediately instead of waiting for its next poll.
         _rumbleSignal.Release();
-    }
-
-    private int Subcommand(SubCommandOperation sc, ReadOnlySpan<byte> bufParameters, bool print = true)
-    {
-        if (!_device.IsValid)
-        {
-            return DeviceErroredCode;
-        }
-
-        var subCommandPacket = new SubCommandPacket(sc, _globalCount, bufParameters, _rumbleBuf, IsUSB);
-        ++_globalCount;
-
-        if (print)
-        {
-            DebugPrint(subCommandPacket, DebugType.Comms);
-        }
-
-        int length = Write(subCommandPacket);
-
-        return length;
-    }
-
-    private SubCommandReturnPacket? SubcommandWithResponse(
-        SubCommandOperation operation,
-        ReadOnlySpan<byte> bufParameters,
-        bool print = true)
-    {
-        lock (_deviceLock)
-        {
-            Span<byte> responseBuf = stackalloc byte[ReportLength];
-            SubCommandReturnPacket? response = null;
-            int length = Subcommand(operation, bufParameters, print);
-
-            if (length <= 0)
-            {
-                DebugPrint($"Subcommand write error: {(length == 0 ? "No data written." : ErrorMessage())}", DebugType.Comms);
-
-                return null;
-            }
-
-            long writeTs = Stopwatch.GetTimestamp();
-            do
-            {
-                length = Read(responseBuf); //Returns < 1 on error, 0 on timeout
-
-                if (length < 0)
-                {
-                    DebugPrint($"Subcommand read error: {ErrorMessage()}", DebugType.Comms);
-
-                    return null;
-                }
-
-                if (SubCommandReturnPacket.TryConstruct(operation, responseBuf[..length], out response))
-                {
-                    if (print)
-                    {
-                        DebugPrint(response, DebugType.Comms);
-                    }
-
-                    return response;
-                }
-            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs);
-
-            DebugPrint("No response.", DebugType.Comms);
-
-            return response;
-        }
     }
 
     private bool CalibrationDataSupported()
@@ -2892,7 +2600,7 @@ public class Joycon
                 throw new DeviceComFailedException("first input report");
             }
 
-            int length = Read(report, Math.Min(remainingMs, 100));
+            int length = _transport.Read(report, Math.Min(remainingMs, 100));
             if (length > 0)
             {
                 DebugPrint($"wait-first-report: type=0x{report[0]:X2} len={length} elapsed={elapsedMs}ms", DebugType.Comms);
@@ -2929,8 +2637,8 @@ public class Joycon
 
         // Sticks axis
         {
-            var userStickData = ReadSPICheck(SPIPage.UserStickCalibration, ref ok);
-            var factoryStickData = ReadSPICheck(SPIPage.FactoryStickCalibration, ref ok);
+            var userStickData = _transport.ReadSPICheck(SPIPage.UserStickCalibration, ref ok);
+            var factoryStickData = _transport.ReadSPICheck(SPIPage.FactoryStickCalibration, ref ok);
 
             PrintArray<byte>(userStickData.AsSpan(), DebugType.Comms, "User stick cal raw: {0:S}");
             PrintArray<byte>(factoryStickData.AsSpan(), DebugType.Comms, "Factory stick cal raw: {0:S}");
@@ -2987,7 +2695,7 @@ public class Joycon
         // Looks like the range is a 12 bits precision ratio.
         // I suppose the right way to interpret it is as a float by dividing it by 0xFFF
         {
-            var factoryDeadzoneData = ReadSPICheck(SPIPage.StickDeadZone, ref ok);
+            var factoryDeadzoneData = _transport.ReadSPICheck(SPIPage.StickDeadZone, ref ok);
 
             var offset = IsLeft ? 0 : 0x12;
 
@@ -3006,7 +2714,7 @@ public class Joycon
         // Gyro and accelerometer
         if (MotionSupported())
         {
-            var userSensorData = ReadSPICheck(SPIPage.UserMotionCalibration, ref ok);
+            var userSensorData = _transport.ReadSPICheck(SPIPage.UserMotionCalibration, ref ok);
             var sensorData = new ReadOnlySpan<byte>(userSensorData, 2, 24);
 
             if (ok)
@@ -3017,7 +2725,7 @@ public class Joycon
                 }
                 else
                 {
-                    var factorySensorData = ReadSPICheck(SPIPage.FactoryMotionCalibration, ref ok);
+                    var factorySensorData = _transport.ReadSPICheck(SPIPage.FactoryMotionCalibration, ref ok);
                     sensorData = new ReadOnlySpan<byte>(factorySensorData, 0, 24);
 
                     DebugPrint("Retrieve factory sensors calibration data.", DebugType.Comms);
@@ -3067,173 +2775,6 @@ public class Joycon
         }
     }
 
-    private int Read(Span<byte> response, int timeoutMilliseconds = 100)
-    {
-        if (response.Length < ReportLength)
-        {
-            throw new IndexOutOfRangeException();
-        }
-
-        if (IsDeviceError)
-        {
-            return DeviceErroredCode;
-        }
-
-        if (timeoutMilliseconds < 0)
-        {
-            timeoutMilliseconds = -1; // blocking read
-        }
-
-        return _device.ReadTimeout(response, ReportLength, timeoutMilliseconds);
-    }
-
-    private int BlockingRead(Span<byte> response) => Read(response, -1);
-
-    private int Write(ReadOnlySpan<byte> command)
-    {
-        if (command.Length < _CommandLength)
-        {
-            throw new IndexOutOfRangeException();
-        }
-
-        if (IsDeviceError)
-        {
-            return DeviceErroredCode;
-        }
-
-        lock (_deviceLock)
-        {
-            return _device.Write(command, _CommandLength);
-        }
-    }
-
-    private string ErrorMessage()
-    {
-        if (IsDeviceError)
-        {
-            return $"Device unavailable: {State}";
-        }
-
-        if (!_device.IsValid)
-        {
-            return "Null handle";
-        }
-
-        return _device.GetError();
-    }
-
-    private bool USBCommand(byte command, bool print = true)
-    {
-        if (!_device.IsValid)
-        {
-            return false;
-        }
-
-        Span<byte> buf = stackalloc byte[_CommandLength];
-        buf.Clear();
-
-        buf[0] = 0x80;
-        buf[1] = command;
-
-        if (print)
-        {
-            DebugPrint($"USB command {command:X2} sent.", DebugType.Comms);
-        }
-
-        int length = Write(buf);
-
-        return length > 0;
-    }
-
-    private int USBCommandCheck(byte command, bool print = true)
-    {
-        Span<byte> response = stackalloc byte[ReportLength];
-
-        return USBCommandCheck(command, response, print);
-    }
-
-    private int USBCommandCheck(byte command, Span<byte> response, bool print = true)
-    {
-        lock (_deviceLock)
-        {
-            if (!USBCommand(command, print))
-            {
-                DebugPrint($"USB command write error: {ErrorMessage()}", DebugType.Comms);
-                return 0;
-            }
-
-            int length;
-            bool responseFound;
-            long writeTs = Stopwatch.GetTimestamp();
-
-            do
-            {
-                length = Read(response);
-                responseFound = length > 1 && response[0] == 0x81 && response[1] == command;
-
-                if (length < 0)
-                {
-                    DebugPrint($"USB command read error: {ErrorMessage()}", DebugType.Comms);
-                }
-
-            } while (Stopwatch.GetElapsedTime(writeTs).TotalMilliseconds < ResponseTimeoutMs && !responseFound && length >= 0);
-
-            if (!responseFound)
-            {
-                DebugPrint("No USB response.", DebugType.Comms);
-                return 0;
-            }
-
-            if (print)
-            {
-                PrintArray<byte>(
-                    response[1..length],
-                    DebugType.Comms,
-                    $"USB response ID {response[0]:X2}. Data: {{0:S}}"
-                );
-            }
-
-            return length;
-        }
-    }
-
-    private byte[] ReadSPICheck(SPIPage page, ref bool ok, bool print = false)
-    {
-        var readBuf = new byte[page.PageSize];
-        if (!ok)
-        {
-            return readBuf;
-        }
-
-        SubCommandReturnPacket? response;
-
-        ok = false;
-        for (var i = 0; i < 5; ++i)
-        {
-            response = SubcommandWithResponse(SubCommandOperation.SPIFlashRead, page, false); //Uses response
-            if (response != null &&
-                response.Length >= SubCommandReturnPacket.MinimumSubcommandReplySize + page.PageSize &&
-                response.Payload[0] == page.LowAddress &&
-                response.Payload[1] == page.HighAddress)
-            {
-                ok = true;
-
-                if (print)
-                {
-                    PrintArray<byte>(readBuf.AsSpan(0, page.PageSize), DebugType.Comms);
-                }
-
-                response.Payload.Slice(5, page.PageSize).CopyTo(readBuf);
-
-                return readBuf;
-            }
-        }
-
-        Log("ReadSPI error.", LogLevel.Error);
-
-        return readBuf;
-    }
-
     private void PrintArray<T>(
         ReadOnlySpan<T> array,
         DebugType type = DebugType.None,
@@ -3271,413 +2812,47 @@ public class Joycon
 
     public class StateChangedEventArgs : EventArgs
     {
-        public Status State { get; }
+        public ControllerStatus State { get; }
 
-        public StateChangedEventArgs(Status state)
+        public StateChangedEventArgs(ControllerStatus state)
         {
             State = state;
         }
     }
 
-    public static DpadDirection GetDirection(bool up, bool down, bool left, bool right)
+    private ControllerMappingSnapshot BuildSnapshot()
     {
-        // Avoid conflicting outputs
-        if (up && down)
+        return new ControllerMappingSnapshot
         {
-            up = false;
-            down = false;
-        }
-
-        if (left && right)
-        {
-            left = false;
-            right = false;
-        }
-
-        if (up)
-        {
-            if (left) return DpadDirection.Northwest;
-            if (right) return DpadDirection.Northeast;
-            return DpadDirection.North;
-        }
-
-        if (down)
-        {
-            if (left) return DpadDirection.Southwest;
-            if (right) return DpadDirection.Southeast;
-            return DpadDirection.South;
-        }
-
-        if (left)
-        {
-            return DpadDirection.West;
-        }
-
-        if (right)
-        {
-            return DpadDirection.East;
-        }
-
-        return DpadDirection.None;
+            Buttons = _buttonsRemapped,
+            Stick = _stick,
+            Stick2 = _stick2,
+            SliderLeft = _sliderVal[0],
+            SliderRight = _sliderVal[1],
+            IsN64 = IsN64,
+            IsJoycon = IsJoycon,
+            IsLeft = IsLeft,
+            SticksSupported = SticksSupported(),
+            GyroAnalogSliders = UseGyroAnalogSliders(),
+            SwapAB = Config.SwapAB,
+            SwapXY = Config.SwapXY,
+            MinusToShare = Config.MinusToShare,
+            Joined = Other != null,
+            JoinedToSelf = ReferenceEquals(Other, this),
+            OtherSwapAB = Other?.Config.SwapAB ?? false,
+            OtherSwapXY = Other?.Config.SwapXY ?? false,
+            OtherGyroAnalogSliders = Other?.UseGyroAnalogSliders() ?? false,
+        };
     }
 
     private OutputControllerXbox360InputState MapToXbox360Input()
     {
-        var output = new OutputControllerXbox360InputState();
-
-        var isN64 = IsN64;
-        var isJoycon = IsJoycon;
-        var isLeft = IsLeft;
-        var other = Other;
-
-        var buttons = _buttonsRemapped;
-        var stick = _stick;
-        var stick2 = _stick2;
-        var sliderVal = _sliderVal;
-
-        var gyroAnalogSliders = UseGyroAnalogSliders();
-        var swapAB = Config.SwapAB;
-        var swapXY = Config.SwapXY;
-
-        if (other != null && !isLeft)
-        {
-            gyroAnalogSliders = other.UseGyroAnalogSliders();
-            swapAB = other.Config.SwapAB;
-            swapXY = other.Config.SwapXY;
-        }
-
-        if (isJoycon)
-        {
-            if (other != null) // no need for && other != this
-            {
-                output.A = buttons[(int)(isLeft ? Button.B : Button.DpadDown)];
-                output.B = buttons[(int)(isLeft ? Button.A : Button.DpadRight)];
-                output.X = buttons[(int)(isLeft ? Button.Y : Button.DpadLeft)];
-                output.Y = buttons[(int)(isLeft ? Button.X : Button.DpadUp)];
-
-                output.DpadUp = buttons[(int)(isLeft ? Button.DpadUp : Button.X)];
-                output.DpadDown = buttons[(int)(isLeft ? Button.DpadDown : Button.B)];
-                output.DpadLeft = buttons[(int)(isLeft ? Button.DpadLeft : Button.Y)];
-                output.DpadRight = buttons[(int)(isLeft ? Button.DpadRight : Button.A)];
-
-                output.Back = buttons[(int)Button.Minus];
-                output.Start = buttons[(int)Button.Plus];
-                output.Guide = buttons[(int)Button.Home];
-
-                output.ShoulderLeft = buttons[(int)(isLeft ? Button.Shoulder1 : Button.Shoulder21)];
-                output.ShoulderRight = buttons[(int)(isLeft ? Button.Shoulder21 : Button.Shoulder1)];
-
-                output.ThumbStickLeft = buttons[(int)(isLeft ? Button.Stick : Button.Stick2)];
-                output.ThumbStickRight = buttons[(int)(isLeft ? Button.Stick2 : Button.Stick)];
-            }
-            else
-            {
-                // single joycon in horizontal
-                output.A = buttons[(int)(isLeft ? Button.DpadLeft : Button.DpadRight)];
-                output.B = buttons[(int)(isLeft ? Button.DpadDown : Button.DpadUp)];
-                output.X = buttons[(int)(isLeft ? Button.DpadUp : Button.DpadDown)];
-                output.Y = buttons[(int)(isLeft ? Button.DpadRight : Button.DpadLeft)];
-
-                output.Back = buttons[(int)Button.Minus] | buttons[(int)Button.Home];
-                output.Start = buttons[(int)Button.Plus] | buttons[(int)Button.Capture];
-
-                output.ShoulderLeft = buttons[(int)Button.SL];
-                output.ShoulderRight = buttons[(int)Button.SR];
-
-                output.ThumbStickLeft = buttons[(int)Button.Stick];
-            }
-        }
-        else if (isN64)
-        {
-            // Mapping at https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/pull/133/files
-
-            output.A = buttons[(int)Button.B];
-            output.B = buttons[(int)Button.A];
-
-            output.DpadUp = buttons[(int)Button.DpadUp];
-            output.DpadDown = buttons[(int)Button.DpadDown];
-            output.DpadLeft = buttons[(int)Button.DpadLeft];
-            output.DpadRight = buttons[(int)Button.DpadRight];
-
-            output.Start = buttons[(int)Button.Plus];
-            output.Guide = buttons[(int)Button.Home];
-
-            output.ShoulderLeft = buttons[(int)Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Button.Shoulder21];
-        }
-        else
-        {
-            output.A = buttons[(int)Button.B];
-            output.B = buttons[(int)Button.A];
-            output.Y = buttons[(int)Button.X];
-            output.X = buttons[(int)Button.Y];
-
-            output.DpadUp = buttons[(int)Button.DpadUp];
-            output.DpadDown = buttons[(int)Button.DpadDown];
-            output.DpadLeft = buttons[(int)Button.DpadLeft];
-            output.DpadRight = buttons[(int)Button.DpadRight];
-
-            output.Back = buttons[(int)Button.Minus];
-            output.Start = buttons[(int)Button.Plus];
-            output.Guide = buttons[(int)Button.Home];
-
-            output.ShoulderLeft = buttons[(int)Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Button.Shoulder21];
-
-            output.ThumbStickLeft = buttons[(int)Button.Stick];
-            output.ThumbStickRight = buttons[(int)Button.Stick2];
-        }
-
-        if (SticksSupported())
-        {
-            if (isJoycon && other == null)
-            {
-                output.AxisLeftY = CastStickValue((isLeft ? 1 : -1) * stick.X);
-                output.AxisLeftX = CastStickValue((isLeft ? -1 : 1) * stick.Y);
-            }
-            else if (isN64)
-            {
-                output.AxisLeftX = CastStickValue(stick.X);
-                output.AxisLeftY = CastStickValue(stick.Y);
-
-                // C buttons mapped to right stick
-                output.AxisRightX = CastStickValue((buttons[(int)Button.X] ? -1 : 0) + (buttons[(int)Button.Minus] ? 1 : 0));
-                output.AxisRightY = CastStickValue((buttons[(int)Button.Shoulder22] ? -1 : 0) + (buttons[(int)Button.Y] ? 1 : 0));
-            }
-            else
-            {
-                output.AxisLeftX = CastStickValue(other == this && !isLeft ? stick2.X : stick.X);
-                output.AxisLeftY = CastStickValue(other == this && !isLeft ? stick2.Y : stick.Y);
-
-                output.AxisRightX = CastStickValue(other == this && !isLeft ? stick.X : stick2.X);
-                output.AxisRightY = CastStickValue(other == this && !isLeft ? stick.Y : stick2.Y);
-            }
-        }
-
-        if (isJoycon && other == null)
-        {
-            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? Button.Shoulder2 : Button.Shoulder1)] ? byte.MaxValue : 0);
-            output.TriggerRight = (byte)(buttons[(int)(isLeft ? Button.Shoulder1 : Button.Shoulder2)] ? byte.MaxValue : 0);
-        }
-        else if (isN64)
-        {
-            output.TriggerLeft = (byte)(buttons[(int)Button.Shoulder2] ? byte.MaxValue : 0);
-            output.TriggerRight = (byte)(buttons[(int)Button.Stick] ? byte.MaxValue : 0);
-        }
-        else
-        {
-            var lval = gyroAnalogSliders ? sliderVal[0] : byte.MaxValue;
-            var rval = gyroAnalogSliders ? sliderVal[1] : byte.MaxValue;
-            output.TriggerLeft = (byte)(buttons[(int)(isLeft ? Button.Shoulder2 : Button.Shoulder22)] ? lval : 0);
-            output.TriggerRight = (byte)(buttons[(int)(isLeft ? Button.Shoulder22 : Button.Shoulder2)] ? rval : 0);
-        }
-
-        // Avoid conflicting output
-        if (output.DpadUp && output.DpadDown)
-        {
-            output.DpadUp = false;
-            output.DpadDown = false;
-        }
-
-        if (output.DpadLeft && output.DpadRight)
-        {
-            output.DpadLeft = false;
-            output.DpadRight = false;
-        }
-
-        if (swapAB)
-        {
-            (output.A, output.B) = (output.B, output.A);
-        }
-
-        if (swapXY)
-        {
-            (output.X, output.Y) = (output.Y, output.X);
-        }
-
-        return output;
+        return ControllerOutputMapper.MapToXbox360(BuildSnapshot());
     }
 
     public OutputControllerDualShock4InputState MapToDualShock4Input()
     {
-        var output = new OutputControllerDualShock4InputState();
-
-        var isN64 = IsN64;
-        var isJoycon = IsJoycon;
-        var isLeft = IsLeft;
-        var other = Other;
-
-        var buttons = _buttonsRemapped;
-        var stick = _stick;
-        var stick2 = _stick2;
-        var sliderVal = _sliderVal;
-
-        var gyroAnalogSliders = UseGyroAnalogSliders();
-        var swapAB = Config.SwapAB;
-        var swapXY = Config.SwapXY;
-        var minusToShare = Config.MinusToShare;
-
-        if (other != null && !isLeft)
-        {
-            gyroAnalogSliders = other.UseGyroAnalogSliders();
-            swapAB = other.Config.SwapAB;
-            swapXY = other.Config.SwapXY;
-        }
-
-        if (isJoycon)
-        {
-            if (other != null) // no need for && other != this
-            {
-                output.Cross = buttons[(int)(isLeft ? Button.B : Button.DpadDown)];
-                output.Circle = buttons[(int)(isLeft ? Button.A : Button.DpadRight)];
-                output.Square = buttons[(int)(isLeft ? Button.Y : Button.DpadLeft)];
-                output.Triangle = buttons[(int)(isLeft ? Button.X : Button.DpadUp)];
-
-                output.DPad = GetDirection(
-                    buttons[(int)(isLeft ? Button.DpadUp : Button.X)],
-                    buttons[(int)(isLeft ? Button.DpadDown : Button.B)],
-                    buttons[(int)(isLeft ? Button.DpadLeft : Button.Y)],
-                    buttons[(int)(isLeft ? Button.DpadRight : Button.A)]
-                );
-
-                output.Share = minusToShare ? buttons[(int)Button.Minus] : buttons[(int)Button.Capture];
-                output.Options = buttons[(int)Button.Plus];
-                output.Ps = buttons[(int)Button.Home];
-                output.Touchpad = minusToShare ? buttons[(int)Button.Capture] : buttons[(int)Button.Minus];
-
-                output.ShoulderLeft = buttons[(int)(isLeft ? Button.Shoulder1 : Button.Shoulder21)];
-                output.ShoulderRight = buttons[(int)(isLeft ? Button.Shoulder21 : Button.Shoulder1)];
-
-                output.ThumbLeft = buttons[(int)(isLeft ? Button.Stick : Button.Stick2)];
-                output.ThumbRight = buttons[(int)(isLeft ? Button.Stick2 : Button.Stick)];
-            }
-            else
-            {
-                // single joycon in horizontal
-                output.Cross = buttons[(int)(isLeft ? Button.DpadLeft : Button.DpadRight)];
-                output.Circle = buttons[(int)(isLeft ? Button.DpadDown : Button.DpadUp)];
-                output.Square = buttons[(int)(isLeft ? Button.DpadUp : Button.DpadDown)];
-                output.Triangle = buttons[(int)(isLeft ? Button.DpadRight : Button.DpadLeft)];
-
-                output.Ps = buttons[(int)Button.Minus] | buttons[(int)Button.Home];
-                output.Options = buttons[(int)Button.Plus] | buttons[(int)Button.Capture];
-
-                output.ShoulderLeft = buttons[(int)Button.SL];
-                output.ShoulderRight = buttons[(int)Button.SR];
-
-                output.ThumbLeft = buttons[(int)Button.Stick];
-            }
-        }
-        else if (isN64)
-        {
-            output.Cross = buttons[(int)Button.B];
-            output.Circle = buttons[(int)Button.A];
-
-            output.DPad = GetDirection(
-                buttons[(int)Button.DpadUp],
-                buttons[(int)Button.DpadDown],
-                buttons[(int)Button.DpadLeft],
-                buttons[(int)Button.DpadRight]
-            );
-
-            output.Share = buttons[(int)Button.Capture];
-            output.Options = buttons[(int)Button.Plus];
-            output.Ps = buttons[(int)Button.Home];
-
-            output.ShoulderLeft = buttons[(int)Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Button.Shoulder21];
-        }
-        else
-        {
-            output.Cross = buttons[(int)Button.B];
-            output.Circle = buttons[(int)Button.A];
-            output.Square = buttons[(int)Button.Y];
-            output.Triangle = buttons[(int)Button.X];
-
-            output.DPad = GetDirection(
-                buttons[(int)Button.DpadUp],
-                buttons[(int)Button.DpadDown],
-                buttons[(int)Button.DpadLeft],
-                buttons[(int)Button.DpadRight]
-            );
-
-            output.Share = minusToShare ? buttons[(int)Button.Minus] : buttons[(int)Button.Capture];
-            output.Options = buttons[(int)Button.Plus];
-            output.Ps = buttons[(int)Button.Home];
-            output.Touchpad = minusToShare ? buttons[(int)Button.Capture] : buttons[(int)Button.Minus];
-
-            output.ShoulderLeft = buttons[(int)Button.Shoulder1];
-            output.ShoulderRight = buttons[(int)Button.Shoulder21];
-
-            output.ThumbLeft = buttons[(int)Button.Stick];
-            output.ThumbRight = buttons[(int)Button.Stick2];
-        }
-
-        if (SticksSupported())
-        {
-            if (isJoycon && other == null)
-            {
-                output.ThumbLeftY = CastStickValueByte((isLeft ? 1 : -1) * -stick.X);
-                output.ThumbLeftX = CastStickValueByte((isLeft ? 1 : -1) * -stick.Y);
-
-                output.ThumbRightX = CastStickValueByte(0);
-                output.ThumbRightY = CastStickValueByte(0);
-            }
-            else if (isN64)
-            {
-                output.ThumbLeftX = CastStickValueByte(stick.X);
-                output.ThumbLeftY = CastStickValueByte(-stick.Y);
-
-                // C buttons mapped to right stick
-                output.ThumbRightX = CastStickValueByte((buttons[(int)Button.X] ? -1 : 0) + (buttons[(int)Button.Minus] ? 1 : 0));
-                output.ThumbRightY = CastStickValueByte((buttons[(int)Button.Shoulder22] ? 1 : 0) + (buttons[(int)Button.Y] ? -1 : 0));
-            }
-            else
-            {
-                output.ThumbLeftX = CastStickValueByte(other == this && !isLeft ? stick2.X : stick.X);
-                output.ThumbLeftY = CastStickValueByte(other == this && !isLeft ? -stick2.Y : -stick.Y);
-
-                output.ThumbRightX = CastStickValueByte(other == this && !isLeft ? stick.X : stick2.X);
-                output.ThumbRightY = CastStickValueByte(other == this && !isLeft ? -stick.Y : -stick2.Y);
-
-                //DebugPrint($"X:{-stick.X:0.00} Y:{stick.Y:0.00}", DebugType.Threading);
-                //DebugPrint($"X:{output.ThumbLeftX} Y:{output.ThumbLeftY}", DebugType.Threading);
-            }
-        }
-
-        if (isJoycon && other == null)
-        {
-            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? Button.Shoulder2 : Button.Shoulder1)] ? byte.MaxValue : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? Button.Shoulder1 : Button.Shoulder2)] ? byte.MaxValue : 0);
-        }
-        else if (isN64)
-        {
-            output.TriggerLeftValue = (byte)(buttons[(int)Button.Shoulder2] ? byte.MaxValue : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)Button.Stick] ? byte.MaxValue : 0);
-        }
-        else
-        {
-            var lval = gyroAnalogSliders ? sliderVal[0] : byte.MaxValue;
-            var rval = gyroAnalogSliders ? sliderVal[1] : byte.MaxValue;
-            output.TriggerLeftValue = (byte)(buttons[(int)(isLeft ? Button.Shoulder2 : Button.Shoulder22)] ? lval : 0);
-            output.TriggerRightValue = (byte)(buttons[(int)(isLeft ? Button.Shoulder22 : Button.Shoulder2)] ? rval : 0);
-        }
-
-        // Output digital L2 / R2 in addition to analog L2 / R2
-        output.TriggerLeft = output.TriggerLeftValue > 0;
-        output.TriggerRight = output.TriggerRightValue > 0;
-
-        if (swapAB)
-        {
-            (output.Cross, output.Circle) = (output.Circle, output.Cross);
-        }
-
-        if (swapXY)
-        {
-            (output.Square, output.Triangle) = (output.Triangle, output.Square);
-        }
-
-        return output;
+        return ControllerOutputMapper.MapToDualShock4(BuildSnapshot());
     }
 
     public static string GetControllerName(ControllerType type)
@@ -3814,6 +2989,14 @@ public class Joycon
         if (oldConfig.AllowCalibration != Config.AllowCalibration)
         {
             SetCalibration(Config.AllowCalibration);
+        }
+
+        if (oldConfig.HomeLEDOn != Config.HomeLEDOn ||
+            oldConfig.HomeLEDIntensity != Config.HomeLEDIntensity ||
+            oldConfig.BatteryIndicatorEnabled != Config.BatteryIndicatorEnabled)
+        {
+            // Recompute the Home LED pattern now instead of waiting for the next tick.
+            _rumbleSignal.Release();
         }
     }
 

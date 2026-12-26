@@ -60,4 +60,40 @@ public class ConfigValidationTests
         Assert.Null(exception);
         Assert.Equal(26760, config.Port);
     }
+
+    [Theory]
+    [InlineData("150", 100)]
+    [InlineData("-5", 0)]
+    [InlineData("0", 0)]
+    [InlineData("40", 40)]
+    public void HomeLEDIntensity_IsClampedToTheSupportedRange(string raw, int expected)
+    {
+        var config = new TestControllerConfig(new Dictionary<string, string?> { ["HomeLEDIntensity"] = raw });
+
+        var exception = Record.Exception(config.Update);
+
+        Assert.Null(exception);
+        Assert.Equal(expected, config.HomeLEDIntensity);
+    }
+
+    [Fact]
+    public void InvalidHomeLEDIntensity_FallsBackToTheDefault()
+    {
+        var config = new TestControllerConfig(new Dictionary<string, string?> { ["HomeLEDIntensity"] = "not-a-number" });
+
+        var exception = Record.Exception(config.Update);
+
+        Assert.Null(exception);
+        Assert.Equal(100, config.HomeLEDIntensity);
+    }
+
+    [Fact]
+    public void BatteryIndicatorEnabled_ParsesTheSetting()
+    {
+        var config = new TestControllerConfig(new Dictionary<string, string?> { ["BatteryIndicatorEnabled"] = "false" });
+
+        config.Update();
+
+        Assert.False(config.BatteryIndicatorEnabled);
+    }
 }

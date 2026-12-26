@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [8.7.0, master]
+    branches: [8.7.0, master, develop]
   pull_request:
-    branches: [8.7.0, master]
+    branches: [8.7.0, master, develop]
 
 jobs:
   build-test-lint:

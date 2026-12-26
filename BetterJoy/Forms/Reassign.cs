@@ -157,7 +157,7 @@ public partial class Reassign : Form
 
         var type =
                 val.StartsWith("act_") ? typeof(ButtonAction) :
-                val.StartsWith("joy_") ? typeof(Joycon.Button) :
+                val.StartsWith("joy_") ? typeof(ControllerButton) :
                 val.StartsWith("key_") ? typeof(KeyCode) : typeof(ButtonCode);
 
         if (!int.TryParse(val.AsSpan(4), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
@@ -194,7 +194,7 @@ public partial class Reassign : Form
             menuJoyButtons.Items.Add(temp);
         }
 
-        foreach (var button in Enum.GetValues<Joycon.Button>())
+        foreach (var button in Enum.GetValues<ControllerButton>())
         {
             var name = button.ToString();
             var temp = new ToolStripMenuItem(name)

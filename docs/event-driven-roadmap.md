@@ -1,7 +1,8 @@
 # Event-driven roadmap
 
 Status: accepted (living roadmap; 8.7.0, 8.7.1 and 8.8.1 released and
-hardware-validated; 8.9.0 next — hexagonal).
+hardware-validated; 8.10.0 delivered — hexagonal refactor #5 and Home LED
+battery indicator #11, Pro Controller USB + Bluetooth hardware-validated).
 
 Moving BetterJoy to an event-driven design. Priorities tie back to the
 2026-12-19 adversarial code review.
@@ -112,11 +113,36 @@ timeout), rumble pump (semaphore), HID notification loop (channel), DSU server
   (`.github/workflows/release.yml`). P2/P3 remain in the backlog (pre-existing,
   not 8.7.x regressions) — see `docs/code-review-8.6.1.md`. Changelog:
   https://github.com/manuelbertelli/BetterJoy/releases/tag/v8.8.1.
-- **Hexagonal architecture** (8.9.0 milestone — not started): extract
+- **Hexagonal architecture** (8.9.0 milestone — done, slices 1–5): extract
   ports/adapters so the domain (controller lifecycle, mapping) stops depending
-  directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Would make the HID
-  path testable in isolation and ease a future port. Large, high-risk
-  refactor — issue #5 in the 8.9.0 milestone.
+  directly on HID/ViGEm (hidapi, ViGEm client, WinForms). Makes the HID path
+  testable in isolation and eases a future port. Refactor tracked as issue #5.
+  - **Slice 1 (domain/HID boundary) — done:** see
+    `docs/adr-005-hexagonal-hid-boundary.md`. Introduced the `IControllerDevice`
+    port (`HIDApi.Device` is now the hidapi adapter; `Joycon` depends only on
+    the port) and the pure `ControllerReportDecoder` (report bytes → buttons and
+    raw stick axes), covered by `ControllerReportDecoderTests`.
+  - **Slice 2 (output mapping) — done:** extracted `MapToXbox360Input` /
+    `MapToDualShock4Input` into the pure `ControllerOutputMapper` +
+    `ControllerMappingSnapshot` (`Controller/Mapping/`), covered by
+    `ControllerOutputMapperTests`.
+  - **Slice 3 (transport protocol) — done:** extracted the Joy-Con HID protocol
+    (subcommand/USB-command framing + ACK reads, SPI reads, rumble-only reports
+    and rumble dedupe) into `ControllerTransport`, an adapter over the
+    `IControllerDevice` port; covered by `ControllerTransportTests` against a
+    scripted `FakeControllerDevice`.
+  - **Slice 4 (lifecycle domain) — done:** see
+    `docs/adr-006-controller-lifecycle-domain.md`. The `ControllerStatus` enum and
+    a pure `ControllerStateMachine` (status + `IsDeviceReady`/`IsDeviceError` +
+    `TryTransition`) now own the state semantics; the join/split eligibility and
+    `CanEnableOutput` moved to `ControllerPairing`. Covered by
+    `ControllerStateMachineTests` and `ControllerPairingTests`.
+  - **Slice 5 (WinForms port + domain enums) — done:** moved the nested
+    `Button`/`ControllerType` enums to top-level `ControllerButton`/
+    `ControllerType`, and introduced the `IControllerView` port
+    (battery/tooltip/charging/calibration/controller-list/join-split/primary
+    screen) implemented by `MainForm`; `Joycon` and `JoyconManager` now depend
+    on the port instead of `MainForm`/`Screen`.
 - **`AutoPowerOff` default** (decision recorded 2026-12-20, issue #7; backlog):
   coupled to HidHide — AutoPowerOff defaults to `UseHidHide` (power off on close
   when HidHide hides the raw device; keep on when HidHide is off for Steam
