@@ -99,9 +99,7 @@ sequenceDiagram
     TX->>HID: rumble-only 0x10 / Home LED 0x38
     TX->>LK: release
 
-    Note over RX, LK: Receive thread also acquires _transport.Lock to write
-    ACK-waiting subcommands (shutdown / player LED), handle requests, and
-    soft-reconnect.
+    Note over RX, LK: Receive thread also acquires _transport.Lock for ACK subcommands, requests and soft-reconnect.
 ```
 
 ## 5. Thread-boundary protection
