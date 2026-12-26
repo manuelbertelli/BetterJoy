@@ -1,6 +1,6 @@
 # Tasks: Home LED battery indicator
 
-Status: implemented (Phases 1–7 green; Phase 8 hardware gate pending — `needs-hardware-validation`)
+Status: implemented (Phases 1–7 green; Phase 8 hardware gate done on an official Pro Controller, USB + Bluetooth)
 
 - **Issue**: #11 — https://github.com/manuelbertelli/BetterJoy/issues/11
 - **Input**: `requirements.md` (spec) + `design.md` (plan)
@@ -115,28 +115,34 @@ one steady-100% `0x38` (verified in Phase 7 log check).
 
 **Acceptance**: build + tests exit 0; log confirms event-driven writes.
 
-## Phase 8 — Hardware validation gate (human)
+## Phase 8 — Hardware validation gate (human) — done
 
-**Objective**: validate on an official Pro Controller, USB + Bluetooth. This is a
-human gate (`blocked` / `needs-hardware-validation`) until done.
+**Objective**: validate on an official Pro Controller, USB + Bluetooth.
 
-- [ ] **T8.1** Run the matrix below on USB.
-- [ ] **T8.2** Run the matrix below on Bluetooth.
-- [ ] **T8.3** Record evidence (logs) and post the result as an issue #11 comment.
+- [x] **T8.1** Run the matrix below on USB.
+- [x] **T8.2** Run the matrix below on Bluetooth.
+- [x] **T8.3** Record evidence (logs) and post the result as an issue #11 comment.
 
 | # | Check | USB | BT |
 |---|---|---|---|
-| V1 | Default steady 100% | ☐ | ☐ |
-| V2 | Off via `HomeLEDOn=false` | ☐ | ☐ |
-| V3 | Off via `HomeLEDIntensity=0` | ☐ | ☐ |
-| V4 | Brightness changes | ☐ | ☐ |
-| V5 | Slow blink (Low) | ☐ | ☐ |
-| V6 | Fast blink (Critical) | ☐ | ☐ |
-| V7 | Breathe (Charging) | ☐ | ☐ |
-| V8 | Indicator off → steady | ☐ | ☐ |
-| V9 | No `0x38` flood in log | ☐ | ☐ |
+| V1 | Default steady 100% | ☑ | ☑ |
+| V2 | Off via `HomeLEDOn=false` | ☑ | ☑ |
+| V3 | Off via `HomeLEDIntensity=0` | ☑ | ☑ |
+| V4 | Brightness changes | ☑ | ☑ |
+| V5 | Slow blink (Low) | ☑ | ☑ |
+| V6 | Fast blink (Critical) | ☑ | ☑ |
+| V7 | Breathe (Charging) | ☑ | ☑ |
+| V8 | Indicator off → steady | ☑ | ☑ |
+| V9 | No `0x38` flood in log | ☑ | ☑ |
 
 **Acceptance**: V1–V9 checked on both transports, with evidence.
+
+**Result (2026-12-23 → 2026-12-25, official Pro Controller)**: validated on USB
+and Bluetooth — the four patterns, the `HomeLEDOn` / `BatteryIndicatorEnabled`
+/ intensity changes, and the reconnect paths (soft reconnect, power-off →
+reopen). `DebugType=comms` logs showed one `0x38` write per transition, no
+flood. Untested hardware (Joy-Con, retro, third-party, gyro) is out of scope
+for this feature.
 
 ## Build & test commands
 
@@ -149,18 +155,17 @@ $dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"
 
 ## Definition of Done
 
-- [ ] Phases 1–7 green; Phase 8 matrix complete (USB + BT) with evidence.
+- [x] Phases 1–7 green; Phase 8 matrix complete (USB + BT) with evidence.
 - [x] `requirements.md` / `design.md` / `tasks.md` `Status: implemented`.
 - [x] `README.md` updated; single source of truth maintained.
 - [x] Commits implementing this feature reference `(#11)`.
-- [ ] Issue #11 `## Status` → `done` and closed.
+- [x] Issue #11 `## Status` → `done` and closed.
 
 ## Status
 
-implemented — Phases 1–7 green. Phase 8 is **pending** (`needs-hardware-validation`):
-the V1–V9 matrix (USB + Bluetooth, logs + visual LED observation) has not been
-run. Issue #11 stays open until the hardware gate and the GitHub status update
-(explicit publishing approval) are done.
+implemented — Phases 1–7 green; Phase 8 hardware gate done on an official Pro
+Controller (USB + Bluetooth, 2026-12-23 → 2026-12-25). Issue #11 closed; PR #15
+merged into `develop` for 8.10.0.
 
 Hardware finding (2026-12-23, Pro Controller, Bluetooth): lowering the intensity
 showed a 100% flash for one mini cycle before settling at the configured

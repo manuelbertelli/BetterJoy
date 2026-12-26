@@ -1,6 +1,6 @@
 # BetterJoy
 
-Community-improved line (v8.7.x — 8.9.0-rc1) of the **BetterJoy** (MIT) Nintendo Switch
+Community-improved line (v8.7.x — 8.10.0) of the **BetterJoy** (MIT) Nintendo Switch
 controller mapper for Windows, built on the community LTS line
 ([s5bug](https://github.com/s5bug/BetterJoy) /
 [d3xMachina](https://github.com/d3xMachina/BetterJoy), v8.5 + upstream
@@ -112,11 +112,11 @@ classification per release: `docs/loop-to-event-audit.md`).
 - `docs/loop-to-event-audit.md` — A (already event-driven) / B (candidates + target release)
 - `docs/code-review-8.6.1.md` — adversarial review and status of P0/P1/P2/P3 findings
 - `docs/development-environment.md` — canonical build/test environment and gotchas
-- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0-rc1)
+- `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0-rc1, 8.10.0)
 - `docs/hardware-validation-8.9.0.md` — hardware coverage matrix for the 8.9.0 hexagonal refactor
 - `docs/release-notes-8.6.0.md` — 8.6.0 release notes
 - `docs/release-notes-8.7.0.md` — 8.7.0 release notes (event-driven lifecycle, native shutdown, rumble 0x10, reconnect)
-- 8.7.1, 8.8.1 and 8.9.0-rc1 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
+- 8.7.1, 8.8.1, 8.9.0-rc1 and 8.10.0 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
 - `docs/rumble-audit-vs-hid-nintendo.md` — rumble audit vs the Linux `hid-nintendo` driver
 - `docs/rumble-freeze-investigation.md` — rumble-induced freeze investigation (closed/fixed)
 - `docs/home-led-battery-indicator/requirements.md`, `design.md`, `tasks.md` — Home LED battery indicator (#11): spec, plan, steps

@@ -1,8 +1,8 @@
 # Event-driven roadmap
 
 Status: accepted (living roadmap; 8.7.0, 8.7.1 and 8.8.1 released and
-hardware-validated; 8.9.0-rc1 delivered — hexagonal refactor #5, Pro Controller
-USB + Bluetooth hardware-validated).
+hardware-validated; 8.10.0 delivered — hexagonal refactor #5 and Home LED
+battery indicator #11, Pro Controller USB + Bluetooth hardware-validated).
 
 Moving BetterJoy to an event-driven design. Priorities tie back to the
 2026-12-19 adversarial code review.

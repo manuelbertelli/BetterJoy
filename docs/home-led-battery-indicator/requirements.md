@@ -1,6 +1,6 @@
 # Feature Specification: Home LED battery indicator
 
-Status: implemented (code + tests green; hardware validation pending — see `tasks.md` Phase 8)
+Status: implemented (code + tests green; hardware-validated on an official Pro Controller, USB + Bluetooth — see `tasks.md` Phase 8)
 
 - **Feature Branch**: off `develop` (created when implementation starts)
 - **Milestone**: 8.10.0

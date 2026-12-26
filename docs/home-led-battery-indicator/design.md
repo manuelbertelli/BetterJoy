@@ -1,6 +1,6 @@
 # Implementation Plan: Home LED battery indicator
 
-Status: implemented (code + tests green; hardware validation pending — see `tasks.md` Phase 8)
+Status: implemented (code + tests green; hardware-validated on an official Pro Controller, USB + Bluetooth — see `tasks.md` Phase 8)
 
 - **Branch**: off `develop` (see `requirements.md`)
 - **Issue**: #11 — https://github.com/manuelbertelli/BetterJoy/issues/11
