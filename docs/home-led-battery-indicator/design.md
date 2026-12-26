@@ -229,11 +229,12 @@ The split keeps tuning (how a pattern looks/timing) apart from the wire layout
   release/acquire is the memory barrier so the send thread sees the new values.
   `ApplyConfig()` also releases it when one of the three LED config fields changed.
 - `_lastHomeLightState` holds the last state applied (null before the Ready
-  event, so the first iteration always writes once). The send thread settles
-  ~300 ms after Ready before the first write: this lets the first battery
-  report arrive (so the first write is the real pattern, not a steady default)
-  and avoids the controller dropping a mini-cycle command right after a
-  power-off reconnect.
+  event, so the first iteration always writes once). Before the first Home LED
+  write, `SendCommands` waits on `_batteryReported` (set by `GetBatteryInfos`
+  on the receive thread, bounded by a 1 s timeout): the first `0x38` write
+  already carries the real battery state, instead of a steady default followed
+  by the real pattern back-to-back (which the controller could drop after a
+  power-off reconnect).
 - The fade/blink animation itself runs on the **controller chip** (PWM loop),
   not on any app thread — hence no polling.
 

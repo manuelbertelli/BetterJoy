@@ -132,6 +132,7 @@ public class HomeLightOrchestrationTests
         SetReady(joycon);
         joycon.Battery = BatteryLevel.Full;
         joycon.Charging = false;
+        MarkBatteryReported(joycon);
 
         using var cts = new CancellationTokenSource();
         var sendTask = Task.Run(() =>
@@ -226,6 +227,47 @@ public class HomeLightOrchestrationTests
         await sendTask;
     }
 
+    [Fact]
+    public async Task SendCommands_WaitsForTheFirstBatteryReport_ThenWritesTheRealPatternOnce()
+    {
+        var device = new FakeControllerDevice();
+        var joycon = CreateJoycon(ControllerType.Pro, device);
+
+        SetReady(joycon);
+
+        using var cts = new CancellationTokenSource();
+        var sendTask = Task.Run(() =>
+        {
+            try
+            {
+                SendCommands(joycon, cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on shutdown.
+            }
+        });
+
+        // No battery report yet: the loop must wait instead of writing steady.
+        Thread.Sleep(200);
+        Assert.Empty(HomeLightWrites(device));
+
+        // First report parsed: the send loop wakes and writes the real pattern
+        // exactly once (no steady default before it).
+        joycon.Battery = BatteryLevel.Critical;
+        MarkBatteryReported(joycon);
+        Invoke(joycon, "BatteryChanged");
+
+        Assert.True(SpinWait.SpinUntil(() => HomeLightWrites(device).Length == 1, TimeSpan.FromSeconds(5)));
+        Assert.Equal(new byte[] { 0x28, 0xF0, 0xF0, 0x02, 0x02 }, Arguments(HomeLightWrites(device)[0], 5));
+
+        Thread.Sleep(200);
+        Assert.Single(HomeLightWrites(device));
+
+        cts.Cancel();
+        await sendTask;
+    }
+
     private static Joycon CreateJoycon(ControllerType type, FakeControllerDevice device, ILogger? logger = null)
     {
         return new Joycon(
@@ -260,6 +302,12 @@ public class HomeLightOrchestrationTests
     {
         var method = typeof(Joycon).GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance)!;
         method.Invoke(joycon, null);
+    }
+
+    private static void MarkBatteryReported(Joycon joycon)
+    {
+        var field = typeof(Joycon).GetField("_batteryReported", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        ((ManualResetEventSlim)field.GetValue(joycon)!).Set();
     }
 
     private static void SendCommands(Joycon joycon, CancellationToken token)

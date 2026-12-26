@@ -159,6 +159,11 @@ public class Joycon
     private readonly RumbleQueue _rumbles;
     private readonly RumbleSignal _rumbleSignal = new(); // event-driven rumble pump
 
+    // Set by the receive thread once a StandardFull battery report has been
+    // parsed. SendCommands waits on it so the first Home LED write carries the
+    // real battery state instead of a steady default.
+    private readonly ManualResetEventSlim _batteryReported = new(false);
+
     // Last Home LED state applied to the device: the controller loops the
     // pattern by itself, so the send thread writes 0x38 only when this changes.
     private HomeLightState? _lastHomeLightState;
@@ -1785,6 +1790,10 @@ public class Joycon
         Battery = BitWrangler.ByteToEnumOrDefault(highNibble, BatteryLevel.Unknown, 0x0E);
         Charging = (highNibble & 0x1) == 1;
 
+        // The first Home LED write must carry the real battery state: let the
+        // send thread's wait complete.
+        _batteryReported.Set();
+
         if (prevBattery != Battery || prevCharging != Charging)
         {
             Log($"Battery {Battery} (raw 0x{highNibble:X2}), charging={Charging}", LogLevel.Debug, DebugType.Comms);
@@ -1806,14 +1815,15 @@ public class Joycon
         // Native cadence (hid-nintendo JC_RUMBLE_PERIOD_MS = 50): rumble is a
         // held value, not a continuous stream — send at most 20x/s.
         const int SendRumbleIntervalMs = 50;
-        // After a (power-off) reconnect the controller can drop the first Home
-        // LED mini-cycle pattern, and the first battery report has not arrived
-        // yet when this thread starts. Let the device settle so the first 0x38
-        // write carries the real battery state and is not dropped.
-        const int HomeLightSettleMs = 300;
+        // Wait (bounded) for the first battery report before the first Home LED
+        // computation: the receive thread sets _batteryReported in
+        // GetBatteryInfos. Without the wait the Ready event wrote a steady
+        // default and the real pattern back-to-back, which the controller could
+        // drop after a power-off reconnect.
+        const int HomeLightBatteryReportTimeoutMs = 1000;
 
         Stopwatch timeSinceRumble = new();
-        var settled = false;
+        var waitedForBatteryReport = false;
 
         while (IsDeviceReady)
         {
@@ -1830,10 +1840,10 @@ public class Joycon
                 continue;
             }
 
-            if (!settled)
+            if (!waitedForBatteryReport)
             {
-                settled = true;
-                Thread.Sleep(HomeLightSettleMs);
+                waitedForBatteryReport = true;
+                _batteryReported.Wait(HomeLightBatteryReportTimeoutMs, token);
             }
 
             // The receive thread may be handling a request (or a soft

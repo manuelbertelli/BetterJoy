@@ -218,9 +218,10 @@ Hardware finding (2026-12-25, Pro Controller, reopen): closing the app with
 `AutoPowerOff=true` sends the power-off subcommand and resets the controller; on
 reopen the first Home LED mini-cycle command was dropped (steady instead of
 blink) because the Ready event wrote a steady pattern and then the real pattern
-back-to-back before the first battery report. Fix: `SendCommands` settles ~300 ms
-after Ready so the battery is read first and the single `0x38` write is the real
-pattern. Confirmed by the user.
+back-to-back before the first battery report. Fix: `SendCommands` waits on the
+`_batteryReported` event (set by `GetBatteryInfos`, bounded by a 1 s timeout)
+before the first Home LED write, so the single `0x38` write is the real pattern.
+Confirmed by the user, who also reported faster reconnects (BT/USB/reopen).
 
 Hardware observation (2026-12-23, Pro Controller, USB → Bluetooth): after
 unplugging the cable the ring kept running the last breathe pattern until the
