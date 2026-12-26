@@ -37,6 +37,8 @@ public class ControllerConfig : Config
     public bool SwapXY = false;
     public bool MinusToShare = false;
     public bool HomeLEDOn = true;
+    public int HomeLEDIntensity = 100;
+    public bool BatteryIndicatorEnabled = true;
     public long PowerOffInactivityMins = 5;
     public bool UseFilteredMotion = true;
     public DebugType DebugType = DebugType.None;
@@ -76,6 +78,8 @@ public class ControllerConfig : Config
         GyroStickReduction = config.GyroStickReduction;
         Array.Copy(config.GyroStickSensitivity, GyroStickSensitivity, GyroStickSensitivity.Length);
         HomeLEDOn = config.HomeLEDOn;
+        HomeLEDIntensity = config.HomeLEDIntensity;
+        BatteryIndicatorEnabled = config.BatteryIndicatorEnabled;
         PowerOffInactivityMins = config.PowerOffInactivityMins;
         SwapAB = config.SwapAB;
         SwapXY = config.SwapXY;
@@ -117,6 +121,9 @@ public class ControllerConfig : Config
         TryUpdateSetting("GyroStickReduction", ref GyroStickReduction);
         TryUpdateSetting("GyroStickSensitivity", ref GyroStickSensitivity);
         TryUpdateSetting("HomeLEDOn", ref HomeLEDOn);
+        TryUpdateSetting("HomeLEDIntensity", ref HomeLEDIntensity);
+        HomeLEDIntensity = Math.Clamp(HomeLEDIntensity, 0, 100);
+        TryUpdateSetting("BatteryIndicatorEnabled", ref BatteryIndicatorEnabled);
         TryUpdateSetting("PowerOffInactivity", ref PowerOffInactivityMins);
         TryUpdateSetting("SwapAB", ref SwapAB);
         TryUpdateSetting("SwapXY", ref SwapXY);

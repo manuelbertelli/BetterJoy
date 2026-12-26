@@ -1,6 +1,6 @@
 # Implementation Plan: Home LED battery indicator
 
-Status: accepted
+Status: implemented (code + tests green; hardware validation pending — see `tasks.md` Phase 8)
 
 - **Branch**: off `develop` (see `requirements.md`)
 - **Issue**: #11 — https://github.com/manuelbertelli/BetterJoy/issues/11
@@ -46,13 +46,15 @@ From `AGENTS.md`:
 
 - **Source**:
   - `BetterJoy/Controller/HomeLightIndicator.cs` (new) — domain policy.
+  - `BetterJoy/Controller/HomeLightChoreography.cs` (new) — pure "style" data:
+    the eased Breathe frame table, base duration and intensity scaling.
   - `BetterJoy/Hardware/SubCommand/HomeLightPayload.cs` (new) — `0x38` adapter.
   - `BetterJoy/Controller/Joycon.cs` (edit) — orchestration + send-loop.
   - `BetterJoy/Config/ControllerConfig.cs` (edit) — two config keys.
   - `BetterJoy/App.config` (edit) — two config keys + comments.
 - **Tests**: `tests/BetterJoy.Tests/HomeLightIndicatorTests.cs`,
-  `HomeLightPayloadTests.cs` (new); `ControllerConfigTests.cs`,
-  `ConfigValidationTests.cs` (extend).
+  `HomeLightPayloadTests.cs`, `HomeLightOrchestrationTests.cs` (new);
+  `ControllerConfigTests.cs`, `ConfigValidationTests.cs` (extend).
 - **Docs**: this doc set + `README.md` (Configuration).
 
 ## Design
@@ -102,6 +104,18 @@ HomeLightState Compute(HomeLightSettings s, BatteryLevel battery, bool charging)
 | 6 | ✓ | ✗ | ✗ | ✓ | Medium/Full/Unknown | Steady |
 | 7 | ✓ | ✗ | ✗ | ✗ | * | Steady |
 
+Hardware finding (Phase 8): the charging bit (report byte 2, bit 4) is the
+authoritative "still charging" signal — the firmware clears it once the battery
+is full. The level cannot be trusted on USB: the controller reports level "Full"
+(`raw 0x09` = Full + charging) the whole time it is host-powered, even while it
+is actually charging (Linux hid-nintendo reads `battery_charging = bit 4` and
+`capacity = bits 5-7` separately). So the policy breathes on `charging` alone and
+ends the breathe when the bit clears, never on level == Full.
+
+The `Off` state carries `IntensityPercent = 0` (so an intensity change while off
+cannot wake the pattern again); every non-`Off` state carries the configured
+intensity clamped to 0–100.
+
 ### Wire protocol — `0x38` (SetHomeLight)
 
 Reference: dekuNukem `bluetooth_hid_subcommands_notes.md`, "Subcommand 0x38".
@@ -113,55 +127,97 @@ Reference: dekuNukem `bluetooth_hid_subcommands_notes.md`, "Subcommand 0x38".
 | `x01` high | LED Start Intensity (`0x0`=0% – `0xF`=100%). |
 | `x01` low | Number of Full Cycles (1–15; `0` = repeat forever). |
 | `x02` high / low | Mini Cycle 1 / 2 LED Intensity. |
-| `x03` high / low | MC1 fade / MC1 duration multiplier. |
-| `x04` high / low | MC2 fade / MC2 duration multiplier. |
+| `x03` high / low | MC1 transition steps / MC1 hold multiplier. |
+| `x04` high / low | MC2 transition steps / MC2 hold multiplier. |
 | `x05` high / low | MC3 / MC4 LED Intensity. |
-| `x06` high / low | MC3 fade / MC3 duration multiplier. |
+| `x06` high / low | MC3 transition steps / MC3 hold multiplier. |
 
-Rules: full cycles `0` = repeat forever; duration = `GlobalDuration_ms ×
-multiplier`; multiplier `0` behaves as `1`; fade uses a PWM ramp, `0` = instant.
+Rules: full cycles `0` = repeat forever. Each fade/duration byte's **high**
+nibble is the number of PWM transition steps (`0` = instant), each step lasting
+the global mini-cycle duration; its **low** nibble is the hold multiplier
+(`0` = 12.5 ms, `n` = `n × global duration`).
 
 Let `N = IntensityToNibble(intensityPercent)`.
 
-- **Steady(N)** — today's payload with `0xF` → `N`:
+- **Steady(N)** — today's payload with `0xF` → `N` in **both** intensity nibbles:
 
-  `[ 0x0F, (N<<4)|0x00, 0xF0, 0x11 ]`
+  `[ 0x0F, (N<<4)|0x00, (N<<4)|0x00, 0x11 ]`
+
+  Hardware finding (Phase 8): with 0 mini cycles the controller plays mini
+  cycle 1 once and then rests at the start intensity. Leaving MC1 at `0xF`
+  made the ring flash 100% for one 175 ms cycle before settling at `N`; MC1
+  must carry `N` too.
 
 - **Off**:
 
   `[ 0x0F, 0x00, 0x00, 0x11 ]`
 
-- **Blink(N, onMult, offMult)** — 2 mini cycles:
+- **Blink(N, base, onTicks, offTicks)** — 2 mini cycles:
 
-  `[ 0x2F, (N<<4)|0x00, (N<<4)|0x00, onMult, offMult ]`
+  `[ 0x2F, (N<<4)|0x00, (N<<4)|0x00, 0x08, 0x02 ]` (slow, base `0xF`)
 
-- **Breathe(N)** — 3 mini cycles (hold → fade out → fade in):
+  `[ 0x28, (N<<4)|0x00, (N<<4)|0x00, 0x02, 0x02 ]` (fast, base `0x8`)
 
-  `[ 0x3F, (N<<4)|0x00, (N<<4)|0x00, hold, (fade<<4)|dim, (N<<4)|0x00, (fade<<4)|dim ]`
+Hardware finding (Phase 8): the count nibble is the mini-cycle count directly
+— `1` left the ring solid on (one cycle, no blink); `2` blinks. Slow: ~1.5 s
+on / ~375 ms off (nominal); fast: ~200 ms / ~200 ms (nominal). A 1-tick hold
+stayed solid on hardware at 100 ms and 150 ms (the reference's "x0=x1=x1" hold
+minimum); 2 ticks renders at any base, down to the minimum base `0x1` (25 ms, a
+20 Hz strobe). Fast uses 2/2 ticks at base `0x8` (200 ms).
 
-### Timings (named constants, pending hardware tune)
+- **Breathe(N)** — natural breath: 10 chained mini cycles (base `0x8` ≈ 100 ms)
+  with distinct slopes for the shorter, stronger inhale and the longer, softer
+  exhale:
 
-| Pattern | Parameter | Multiplier | ~ms |
+  | Frames | Phase | Ticks | Hold | Shape (level of 15) |
+  |---|---|---|---|---|
+  | 1–5 | Inhale | 14 (~1.4 s) | 1 (~0.1 s) top | 1, 4, 11, 14, 15 |
+  | 6–10 | Exhale | 24 (~2.4 s) | 2 (~0.2 s) bottom | 14, 10, 4, 1, 0 |
+
+  Each frame is (level, transitionSteps, holdTicks); levels scale with `N` as
+  `round(N × level / 15)`. Cycle = ~4.1 s (~15 breaths/min). Hardware finding
+  (Phase 8): the fade nibble is a **step count**, not a duration multiplier —
+  `2` gave a visible 3-level staircase; `15` is the maximum per frame. Multiple
+  frames with different (level ÷ steps) slopes give the eased curve.
+
+  Golden bytes at N=15: `A8 00 14 20 30 BE 40 30 FE 21 40 A4 60 60 10 50 32`.
+
+  Start intensity must be **0**, the end of the exhale: the controller
+  re-applies it at the start of every full cycle. With `start = N` the loop
+  snapped back to `N` and only the fade-out was visible. The count nibble
+  carries the frame count (10); if the firmware reads it as count−1, the extra
+  frame is all-zero and harmless.
+
+### Timings (named constants; tuned on hardware)
+
+| Pattern | Parameter | Value | ~ms |
 |---|---|---|---|
-| Blink slow | on / off | 3 / 3 | ~525 / ~525 |
-| Blink fast | on / off | 1 / 1 | ~175 / ~175 |
-| Breathe | hold | 6 | ~1050 lit |
-| Breathe | fade | 2 | ~350 fade |
-| Breathe | dim | 1 | ~175 dim |
+| Blink slow | base / on / off | 0xF / 8 / 2 | ~187.5/tick → ~1500 / ~375 |
+| Blink fast | base / on / off | 0x8 / 2 / 2 | ~100/tick → ~200 / ~200 |
+| Breathe | base duration | 0x8 | ~100 per PWM step |
+| Breathe | inhale | 14 ticks | ~1400 + 100 hold |
+| Breathe | exhale | 24 ticks | ~2400 + 200 hold |
 
-Global duration = `0xF` (175 ms).
+Blink slow base = `0xF` (~187.5 ms, 8/2 ticks), fast base = `0x8` (~100 ms,
+2/2 ticks); Breathe uses the same base `0x8` (~100 ms). The full Breathe frame
+list is the table above.
 
 ### Hexagonal layering
 
 | Layer | Piece | Namespace | Depends on |
 |---|---|---|---|
 | Domain (pure policy) | `HomeLightPattern`, `HomeLightState`, `HomeLightSettings`, `HomeLightIndicator` | `BetterJoy.Controller` | `BatteryLevel` |
-| Protocol adapter (pure) | `HomeLightPayload` | `BetterJoy.Hardware.SubCommand` | `HomeLightState`, `BitWrangler` |
-| Orchestration | `Joycon.SetHomeLight(HomeLightState)` | `BetterJoy.Controller` | domain + adapter + `ControllerTransport` |
+| Style (pure) | `HomeLightChoreography` — Breathe frames, base duration, level scaling | `BetterJoy.Controller` | — |
+| Protocol adapter (pure) | `HomeLightPayload` | `BetterJoy.Hardware.SubCommand` | `HomeLightState`, `HomeLightChoreography` |
+| Orchestration | `Joycon.SetHomeLight(HomeLightState)` | `BetterJoy.Controller` | domain + style + adapter + `ControllerTransport` |
 | Config | `ControllerConfig`, `App.config` | `BetterJoy.Config` | — |
 
 Call flow (inward): config → `HomeLightSettings` → `HomeLightIndicator.Compute`
-→ `HomeLightState` → `HomeLightPayload.Write` → `ControllerTransport.Subcommand(SetHomeLight, bytes)`.
+→ `HomeLightState` → `HomeLightChoreography` → `HomeLightPayload.Write` →
+`ControllerTransport.Subcommand(SetHomeLight, bytes)`.
+
+The split keeps tuning (how a pattern looks/timing) apart from the wire layout
+(how the 0x38 nibbles pack): `HomeLightPayload` only packs frames.
 
 ### Threading & event flow
 
@@ -171,6 +227,13 @@ Call flow (inward): config → `HomeLightSettings` → `HomeLightIndicator.Compu
   a semaphore (≤50 ms idle tick) and recomputes/applies the LED state on wake.
 - `BatteryChanged()`/`ChargingChanged()` release the wake signal; the semaphore
   release/acquire is the memory barrier so the send thread sees the new values.
+  `ApplyConfig()` also releases it when one of the three LED config fields changed.
+- `_lastHomeLightState` holds the last state applied (null before the Ready
+  event, so the first iteration always writes once). The send thread settles
+  ~300 ms after Ready before the first write: this lets the first battery
+  report arrive (so the first write is the real pattern, not a steady default)
+  and avoids the controller dropping a mini-cycle command right after a
+  power-off reconnect.
 - The fade/blink animation itself runs on the **controller chip** (PWM loop),
   not on any app thread — hence no polling.
 
@@ -212,6 +275,10 @@ clamps again defensively (0→0, ≥100→`0xF`, else `round(p×15/100)`).
 
 - **Unit (no hardware)**: policy truth table, `IntensityToNibble`, golden payload
   bytes per pattern, config defaults/clamping.
+- **Orchestration (no hardware)**: `HomeLightOrchestrationTests` drives the real
+  `Joycon.SendCommands` loop against the fake HID device and asserts exactly one
+  `0x38` write per transition (Ready, battery level, charging), none on an
+  unchanged state, and none for controllers without a Home ring.
 - **Characterization**: the existing characterization tests must stay green (the
   default path is byte-identical).
 - **Hardware gate**: the validation matrix lives in `tasks.md` (final phase),

@@ -20,7 +20,7 @@ Canonical instructions for building and testing this repository on Windows.
 ```
 & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" test tests\BetterJoy.Tests\BetterJoy.Tests.csproj -c Release -p:NuGetAudit=false
 ```
-Expected: build 0 warnings / 0 errors; tests **121/121 green**.
+Expected: build 0 warnings / 0 errors; tests **187/187 green**.
 
 ## Gotchas (observed on this machine / environment)
 - **`dotnet test` needs an elevated (admin) terminal.** Without elevation, the VSTest

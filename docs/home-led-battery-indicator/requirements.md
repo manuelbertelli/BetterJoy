@@ -1,6 +1,6 @@
 # Feature Specification: Home LED battery indicator
 
-Status: accepted
+Status: implemented (code + tests green; hardware validation pending — see `tasks.md` Phase 8)
 
 - **Feature Branch**: off `develop` (created when implementation starts)
 - **Milestone**: 8.10.0
@@ -129,11 +129,13 @@ and no error.
 | E2 | Intensity set to 0 | Equivalent to off. |
 | E3 | Critical ↔ Low flicker | Correct blink re-applied only on a real level change; no extra writes otherwise. |
 | E4 | Charging while Critical | Charging (breathe) takes precedence over blink. |
-| E5 | Full battery on USB (not charging) | Steady at the configured intensity. |
+| E5 | Full battery on USB while still charging (controller reports level Full, raw `0x09`) | Breathe until the charging bit clears, then steady. |
 | E6 | Unknown battery level | Steady (safe default). |
 | E7 | Out-of-range intensity value | Clamped to 0–100; invalid value falls back to 100 with a warning. |
 | E8 | Multiple controllers | Each controller's LED reflects its own state independently. |
 | E9 | App suspend/resume | Pattern persists; re-applied only if the state changed while suspended. |
+| E10 | Intensity changed to a lower value | LED settles directly at the new intensity; no full-brightness flash first. |
+| E11 | USB unplug while charging | The controller keeps the last (breathe) pattern on its own until it reconnects over Bluetooth; the app then sends the not-charging pattern (one write). No command can be delivered during the transport gap. |
 
 ## Requirements *(mandatory)*
 
@@ -146,9 +148,10 @@ and no error.
 - **FR-005**: When none of low/critical/charging applies, the LED is steady at the configured intensity.
 - **FR-006**: At battery Low (not charging) the LED blinks slowly.
 - **FR-007**: At battery Critical (not charging) the LED blinks fast.
-- **FR-008**: While charging the LED breathes.
-- **FR-009**: Pattern priority is fixed: off → charging → critical → low → steady.
-- **FR-010**: With the indicator disabled, the LED is steady whenever the light is on.
+- **FR-008**: While charging, the LED breathes.
+- **FR-009**: Pattern priority is fixed: off → charging → critical → low → steady. The charging bit clearing (the firmware's signal that charging finished) ends the breathe.
+- **FR-010**: With the indicator disabled, the LED is steady at the configured
+  intensity for every battery level (charging still breathes, per FR-008/FR-009).
 - **FR-011**: The LED runs its pattern on the controller itself; the app re-sends only when the desired pattern changes.
 - **FR-012**: Controllers without a Home ring are never sent LED commands.
 - **FR-013**: Unknown battery level shows steady.
@@ -173,15 +176,18 @@ Pulse/fade timings are fixed constants for v1 (not configurable).
 - **SC-001**: With default config the LED is steady at 100% (regression-free).
 - **SC-002**: `HomeLEDOn=false` or `HomeLEDIntensity=0` leaves the LED dark.
 - **SC-003**: Intensity maps monotonically to brightness (0→off, 100→full).
-- **SC-004**: Low → slow blink; Critical → fast blink; Charging → breathe.
-- **SC-005**: `BatteryIndicatorEnabled=false` → steady at intensity regardless of level.
+- **SC-004**: Low → slow blink; Critical → fast blink; Charging → breathe; not charging at Medium/Full → steady.
+- **SC-005**: `BatteryIndicatorEnabled=false` → steady at intensity regardless of level (charging still breathes).
 - **SC-006**: The LED command is sent only on transitions (verified in the comms log; no flood).
 - **SC-007**: Full build and test suite pass with no regression.
+- **SC-008**: Charging breathe has a shorter, stronger eased inhale (~1.5 s) and a longer, gentler exhale (~2.6 s) — a ~4.1 s cycle approximating a natural breath (no visible 3-level staircase).
 
 ### Assumptions
 
-- "Charging" is the controller's own charging flag; a full controller on USB
-  (flag clear) shows steady.
+- "Charging" is the controller's own charging bit (report byte 2, bit 4), which
+  the firmware clears once the battery is full; the LED breathes while it is set.
+  On USB the level field reports "Full" the whole time the controller is
+  host-powered, so the level is not used to detect the end of charging.
 - ~7% granularity per brightness step is acceptable.
 - The controller loops the pattern autonomously on USB and Bluetooth; if USB
   does not animate, the USB path degrades to steady (see design risks).
