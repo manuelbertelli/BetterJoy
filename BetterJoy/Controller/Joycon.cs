@@ -159,6 +159,15 @@ public class Joycon
     private readonly RumbleQueue _rumbles;
     private readonly RumbleSignal _rumbleSignal = new(); // event-driven rumble pump
 
+    // Set by the receive thread once a StandardFull battery report has been
+    // parsed. SendCommands waits on it so the first Home LED write carries the
+    // real battery state instead of a steady default.
+    private readonly ManualResetEventSlim _batteryReported = new(false);
+
+    // Last Home LED state applied to the device: the controller loops the
+    // pattern by itself, so the send thread writes 0x38 only when this changes.
+    private HomeLightState? _lastHomeLightState;
+
     public readonly string SerialNumber;
 
     public string SerialOrMac;
@@ -701,31 +710,18 @@ public class Joycon
         return _transport.SubcommandWithResponse(SubCommandOperation.SetPlayerLights, [leds]) != null;
     }
 
-    public bool SetHomeLight(bool on, bool checkResponse = false)
+    public bool SetHomeLight(HomeLightState state, bool checkResponse = false)
     {
         if (!HomeLightSupported())
         {
             return false;
         }
 
-        // Native behavior: LED permanently on at 100% intensity (like the
-        // console/Steam). Reference: dekuNukem subcommand 0x38 notes.
-        // Byte 0: mini cycles 0x0 | global duration 0xF (175ms)
-        // Byte 1: start intensity 0xF | full cycles 0x0 (repeat forever ->
-        //         after the 1st mini cycle the LED stays on at start intensity)
-        // Byte 2: mini cycle 1 intensity 0xF (mini cycle 2 unused)
-        // Byte 3: fading/duration multipliers 0x11
-        const byte StartIntensity = 0xF;
-        const byte MiniCycleIntensity = 0xF;
-        const byte NbFullCycles = 0x0;
-
-        Span<byte> buf =
-        [
-            0x0F,
-            BitWrangler.EncodeNibblesAsByteLittleEndian(NbFullCycles, on ? StartIntensity : (byte)0x0),
-            BitWrangler.EncodeNibblesAsByteLittleEndian(0x0, on ? MiniCycleIntensity : (byte)0x0),
-            0x11,
-        ];
+        // Reference: dekuNukem subcommand 0x38 notes; the byte layout per
+        // pattern (steady/off/blink/breathe) lives in HomeLightPayload.
+        Span<byte> buf = stackalloc byte[HomeLightPayload.MaxLength];
+        int length = HomeLightPayload.Write(state, buf);
+        buf = buf[..length];
 
         // When sequencing matters (shutdown: LED off -> player LEDs off ->
         // report mode), wait for the controller's ACK so the next command is
@@ -735,9 +731,9 @@ public class Joycon
             return _transport.SubcommandWithResponse(SubCommandOperation.SetHomeLight, buf) != null;
         }
 
-        int length = _transport.Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
+        int written = _transport.Subcommand(SubCommandOperation.SetHomeLight, buf); // don't wait for response
 
-        if (length <= 0)
+        if (written <= 0)
         {
             Log($"SetHomeLight write error: {_transport.ErrorMessage()}", LogLevel.Debug, DebugType.Comms);
         }
@@ -943,11 +939,26 @@ public class Joycon
             var msg = $"Controller {PadId} ({GetControllerName()}) - low battery notification!";
             _view.Tooltip(msg);
         }
+
+        // The send thread recomputes the Home LED pattern from the new level.
+        _rumbleSignal.Release();
     }
 
     private void ChargingChanged()
     {
         _view.SetCharging(this, Charging);
+
+        // Charging changes the Home LED pattern (breathe), so wake the send thread.
+        _rumbleSignal.Release();
+    }
+
+    // A soft reconnect can drop the controller's Home LED pattern, but the
+    // send loop only re-writes when the computed state changes. Force it to
+    // re-apply the current state on the next wake.
+    private void ResetHomeLight()
+    {
+        _lastHomeLightState = null;
+        _rumbleSignal.Release();
     }
 
     public void Detach(bool close = true, bool keepVirtualPad = false, bool shutdown = true)
@@ -1779,6 +1790,15 @@ public class Joycon
         Battery = BitWrangler.ByteToEnumOrDefault(highNibble, BatteryLevel.Unknown, 0x0E);
         Charging = (highNibble & 0x1) == 1;
 
+        // The first Home LED write must carry the real battery state: let the
+        // send thread's wait complete.
+        _batteryReported.Set();
+
+        if (prevBattery != Battery || prevCharging != Charging)
+        {
+            Log($"Battery {Battery} (raw 0x{highNibble:X2}), charging={Charging}", LogLevel.Debug, DebugType.Comms);
+        }
+
         if (prevBattery != Battery)
         {
             BatteryChanged();
@@ -1795,9 +1815,15 @@ public class Joycon
         // Native cadence (hid-nintendo JC_RUMBLE_PERIOD_MS = 50): rumble is a
         // held value, not a continuous stream — send at most 20x/s.
         const int SendRumbleIntervalMs = 50;
+        // Wait (bounded) for the first battery report before the first Home LED
+        // computation: the receive thread sets _batteryReported in
+        // GetBatteryInfos. Without the wait the Ready event wrote a steady
+        // default and the real pattern back-to-back, which the controller could
+        // drop after a power-off reconnect.
+        const int HomeLightBatteryReportTimeoutMs = 1000;
 
         Stopwatch timeSinceRumble = new();
-        var oldHomeLEDOn = false;
+        var waitedForBatteryReport = false;
 
         while (IsDeviceReady)
         {
@@ -1812,6 +1838,12 @@ public class Joycon
 
                 Thread.Sleep(10);
                 continue;
+            }
+
+            if (!waitedForBatteryReport)
+            {
+                waitedForBatteryReport = true;
+                _batteryReported.Wait(HomeLightBatteryReportTimeoutMs, token);
             }
 
             // The receive thread may be handling a request (or a soft
@@ -1835,16 +1867,21 @@ public class Joycon
                 }
 
                 var subCommandSent = false;
-                var homeLEDOn = Config.HomeLEDOn;
+                var homeLightState = HomeLightIndicator.Compute(
+                    new HomeLightSettings(Config.HomeLEDOn, Config.HomeLEDIntensity, Config.BatteryIndicatorEnabled),
+                    Battery,
+                    Charging);
 
                 // This thread starts only after the controller is fully
                 // initialized (Begin() == "Ready"), so the first iteration is
-                // the ready event: apply the home light once, then only on
-                // config changes.
-                if (oldHomeLEDOn != homeLEDOn)
+                // the ready event: apply the home light once, then only on a
+                // real pattern change (config, battery level or charging).
+                // The pattern repeats on the controller itself (0x38 full
+                // cycles = repeat forever), so no periodic writes are needed.
+                if (_lastHomeLightState != homeLightState)
                 {
-                    subCommandSent = SetHomeLight(homeLEDOn);
-                    oldHomeLEDOn = homeLEDOn;
+                    subCommandSent = SetHomeLight(homeLightState);
+                    _lastHomeLightState = homeLightState;
                 }
 
                 if (sendRumble)
@@ -1980,6 +2017,10 @@ public class Joycon
                         //Log("Attempt soft reconnect...");
                         SetReportMode(InputReportMode.StandardFull);
                     }
+
+                    // The controller may have lost its Home LED pattern while
+                    // the link was down: re-apply the current state.
+                    ResetHomeLight();
 
                     ++reconnectAttempts;
                     timeSinceError.Restart();
@@ -2948,6 +2989,14 @@ public class Joycon
         if (oldConfig.AllowCalibration != Config.AllowCalibration)
         {
             SetCalibration(Config.AllowCalibration);
+        }
+
+        if (oldConfig.HomeLEDOn != Config.HomeLEDOn ||
+            oldConfig.HomeLEDIntensity != Config.HomeLEDIntensity ||
+            oldConfig.BatteryIndicatorEnabled != Config.BatteryIndicatorEnabled)
+        {
+            // Recompute the Home LED pattern now instead of waiting for the next tick.
+            _rumbleSignal.Release();
         }
     }
 

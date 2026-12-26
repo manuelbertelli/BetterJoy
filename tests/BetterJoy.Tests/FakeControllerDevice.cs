@@ -17,8 +17,19 @@ public sealed class FakeControllerDevice : IControllerDevice
 
     private readonly Queue<(int Result, byte[]? Data)> _reads = new();
     private readonly List<(byte[] Data, int Length)> _writes = [];
+    private readonly object _writesLock = new();
 
-    public IReadOnlyList<(byte[] Data, int Length)> Writes => _writes;
+    public IReadOnlyList<(byte[] Data, int Length)> Writes
+    {
+        get
+        {
+            // The send loop may be writing while a test inspects the list.
+            lock (_writesLock)
+            {
+                return _writes.ToArray();
+            }
+        }
+    }
 
     /// <summary>Queue a report to be returned by the next read.</summary>
     public void EnqueueRead(byte[] data) => _reads.Enqueue((data.Length, data));
@@ -55,7 +66,11 @@ public sealed class FakeControllerDevice : IControllerDevice
 
     public int Write(ReadOnlySpan<byte> data, int length)
     {
-        _writes.Add((data[..length].ToArray(), length));
+        lock (_writesLock)
+        {
+            _writes.Add((data[..length].ToArray(), length));
+        }
+
         return length;
     }
 

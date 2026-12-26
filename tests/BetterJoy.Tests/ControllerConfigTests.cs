@@ -43,6 +43,8 @@ public class ControllerConfigTests
         Assert.False(config.SwapXY);
         Assert.False(config.MinusToShare);
         Assert.True(config.HomeLEDOn);
+        Assert.Equal(100, config.HomeLEDIntensity);
+        Assert.True(config.BatteryIndicatorEnabled);
         Assert.Equal(5L, config.PowerOffInactivityMins);
         Assert.True(config.UseFilteredMotion);
         Assert.Equal(DebugType.None, config.DebugType);
@@ -125,6 +127,8 @@ public class ControllerConfigTests
             SwapXY = true,
             MinusToShare = true,
             HomeLEDOn = false,
+            HomeLEDIntensity = 60,
+            BatteryIndicatorEnabled = false,
             PowerOffInactivityMins = 30L,
             UseFilteredMotion = false,
             DebugType = DebugType.Comms,
@@ -168,6 +172,8 @@ public class ControllerConfigTests
         Assert.Equal(expected.SwapXY, actual.SwapXY);
         Assert.Equal(expected.MinusToShare, actual.MinusToShare);
         Assert.Equal(expected.HomeLEDOn, actual.HomeLEDOn);
+        Assert.Equal(expected.HomeLEDIntensity, actual.HomeLEDIntensity);
+        Assert.Equal(expected.BatteryIndicatorEnabled, actual.BatteryIndicatorEnabled);
         Assert.Equal(expected.PowerOffInactivityMins, actual.PowerOffInactivityMins);
         Assert.Equal(expected.UseFilteredMotion, actual.UseFilteredMotion);
         Assert.Equal(expected.DebugType, actual.DebugType);

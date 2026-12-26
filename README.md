@@ -19,6 +19,7 @@ recalibration.
 | Reconnection | Infinite connect→drop loop when another app holds the controller (e.g. RetroArch) | Protection: 3 failures within 30s pause attempts until the next window |
 | Right stick | Physically impossible calibration ranges (max < min) from a rotated/wrong parser | Correct 9-byte-per-slot decoding per the documented chip layout (left: max/max/center/center/min/min; right: center/center/min/min/max/max) + right-stick deadzone using the right stick itself |
 | Home LED | Pulsed dimly (6% intensity, 15 cycles); stayed on at close; no clean shutdown | **Steady 100%** LED set once on the Ready event; shutdown is only the native **`SetHCIState 0x00`** (subcommand 0x06 — same as the console/sync button), which powers the controller off and turns the LEDs dark by themselves; triggered by: closing the app (`AutoPowerOff`, now USB and BT), **holding Home for 1.5s**, or **inactivity** (`PowerOffInactivity`, default 5 min) |
+| Home LED battery indicator (8.10.0) | Home ring only steady at 100% or off | Slow blink at Low, fast blink at Critical, breathe while charging, steady otherwise; configurable `HomeLEDIntensity` and `BatteryIndicatorEnabled` toggle. One `0x38` write per transition (the controller loops the pattern) — see `docs/home-led-battery-indicator/requirements.md` |
 | Rumble | Much stronger than native; queue polled (200×/s even idle); probe burst on connect | Configurable gain `RumbleStrength` (default 0.5), **event-driven** queue, and suppression of the Windows/ViGEm motor probe in the first 2s — connection and shutdown stay **silent** |
 | Latency | — | Pipeline instrumentation: read→submit ≈ **0.02 ms** (p95); see `docs/latency-baseline.md` |
 | Drivers | HIDGuardian dead (broke Bluetooth, #943) | HidHide (replacement already in the LTS base; kept) |
@@ -53,7 +54,13 @@ prediction with ≤4% error (see `docs/latency-baseline.md`).
 `BetterJoy.dll.config` (defaults):
 
 - `RumbleStrength` (0.5): rumble gain (0–1) — increase for more strength.
-- `HomeLEDOn` (true): Home LED steady at 100% (native).
+- `HomeLEDOn` (true): master switch for the Home LED ring; `false` turns it off.
+- `HomeLEDIntensity` (100): Home LED brightness, 0–100%; `0` turns the light off.
+- `BatteryIndicatorEnabled` (true): Home LED battery patterns — slow blink at
+  Low, fast blink at Critical, breathe while charging; `false` keeps the light
+  steady at `HomeLEDIntensity`. Changes apply without restarting the app and are
+  sent once per transition (the controller loops the pattern itself); see
+  `docs/home-led-battery-indicator/requirements.md`.
 - `StickLeft/RightDeadzone` (0.15), `StickLeft/RightRange` (0.90),
   `StickLeft/RightAntiDeadzone` (0): per-stick controls.
 - `UseHidHide` (true): visibility exclusivity (Model C — see
@@ -112,6 +119,7 @@ classification per release: `docs/loop-to-event-audit.md`).
 - 8.7.1, 8.8.1 and 8.9.0-rc1 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
 - `docs/rumble-audit-vs-hid-nintendo.md` — rumble audit vs the Linux `hid-nintendo` driver
 - `docs/rumble-freeze-investigation.md` — rumble-induced freeze investigation (closed/fixed)
+- `docs/home-led-battery-indicator/requirements.md`, `design.md`, `tasks.md` — Home LED battery indicator (#11): spec, plan, steps
 - `docs/adr-001-base-fork.md`, `docs/adr-002-driver-layer.md`, `docs/adr-003-native-paths.md`, `docs/adr-004-event-driven-controller-lifecycle.md`, `docs/adr-005-hexagonal-hid-boundary.md`, `docs/adr-006-controller-lifecycle-domain.md` — decisions
 - `AGENTS.md` — working agreement for contributors/agents
 
