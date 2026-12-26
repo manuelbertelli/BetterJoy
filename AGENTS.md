@@ -23,6 +23,8 @@ Standing rules for any agent in this repo. Follow them proactively.
 - Treat the PR as a review checkpoint: review the final diff and the required
   checks before merging. Opening a PR does not authorize merging it.
 - Delete the branch after merge.
+- Squash feature branches into `develop`; a release PR (`develop` → `master`) is
+  merged with a merge commit — never squash it (keeps the history continuous).
 
 ## Before any release, push or tag
 1. Sync with upstream and integrate its moves before publishing.
@@ -50,6 +52,13 @@ Standing rules for any agent in this repo. Follow them proactively.
 - Every design/analysis doc has a Status line (draft → accepted → implemented →
   superseded); superseded docs are marked, not deleted.
 - Update the docs in the same change that changes the behavior.
+
+## Review and retrospective
+- Every release closes with a review & retrospective doc at
+  `docs/retrospectives/<version>.md` (see `docs/retrospectives/README.md`).
+- While developing, record notable items in `docs/retrospectives/next.md`
+  (surprises, hardware findings, failed hypotheses, churn, incidents,
+  decisions, improvement ideas); use them to write the release retrospective.
 
 ## Issues
 - Every work issue carries a milestone (target release), one type label

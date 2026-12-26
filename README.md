@@ -114,6 +114,7 @@ classification per release: `docs/loop-to-event-audit.md`).
 - `docs/development-environment.md` — canonical build/test environment and gotchas
 - `docs/event-driven-roadmap.md` — event-driven plan/roadmap (8.7.x, 8.8.1, 8.9.0-rc1, 8.10.0)
 - `docs/hardware-validation-8.9.0.md` — hardware coverage matrix for the 8.9.0 hexagonal refactor
+- `docs/retrospectives/README.md` — review & retrospective practice; per-release documents (e.g. `8.10.0.md`) and the running notes (`next.md`)
 - `docs/release-notes-8.6.0.md` — 8.6.0 release notes
 - `docs/release-notes-8.7.0.md` — 8.7.0 release notes (event-driven lifecycle, native shutdown, rumble 0x10, reconnect)
 - 8.7.1, 8.8.1, 8.9.0-rc1 and 8.10.0 changelogs live in the GitHub Release pages: https://github.com/manuelbertelli/BetterJoy/releases
